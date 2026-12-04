@@ -5,8 +5,10 @@ import styled from 'styled-components';
 import { Layout } from '../parts/Layout';
 import { Pagination } from '../parts/Pagination';
 import { ProductSearchForm, SEARCH_KEYS, SearchValues } from '../parts/ProductSearchForm';
+import { InventoryPatch } from '../parts/InventoryEditors';
 import { ProductTable } from '../parts/ProductTable';
 import { api } from '../lib/api';
+import { PRODUCT_EDITABLE } from '../lib/edit';
 import { FilterOptions, Product, ProductListMeta } from '../types/product';
 import { Select } from '../parts/ui';
 
@@ -50,6 +52,16 @@ const ErrorText = styled.p`
   padding: 40px;
   text-align: center;
   color: #c0392b;
+`;
+
+// 在庫数・sold_site を一覧で変えられるとき（PRODUCT_EDITABLE）に出す注意書き
+const InventoryNotice = styled.p`
+  margin: 0 0 12px;
+  padding: 8px 14px;
+  border-left: solid 4px #e0b44a;
+  background-color: #fdf8ec;
+  color: #6b5414;
+  font-size: 13px;
 `;
 
 export const ProductList = () => {
@@ -162,6 +174,10 @@ export const ProductList = () => {
     window.scrollTo({ top: 0 });
   };
 
+  // 一覧で在庫数・sold_site を変えたら、連動して変わった列（sold_date など）も含めて行を差し替える
+  const handleInventorySaved = (sku: number, patch: InventoryPatch) =>
+    setProducts((current) => current.map((product) => (product.SKU === sku ? { ...product, ...patch } : product)));
+
   const rangeText = () => {
     if (!meta || meta.total === 0) return '0件';
     const from = (meta.page - 1) * meta.per_page + 1;
@@ -200,6 +216,13 @@ export const ProductList = () => {
         </Controls>
       </ResultHeader>
 
+      {PRODUCT_EDITABLE && (
+        <InventoryNotice>
+          在庫数と sold_site はこの一覧で変えられます（在庫数を 0 にすると sold_date を今日に、sales_status を Sold Out
+          にします）。<strong>変更は DB だけに入り、次の CSV 出力でスプレッドシートの値に戻ります。</strong>
+        </InventoryNotice>
+      )}
+
       {error && <ErrorText>{error}</ErrorText>}
 
       {isLoading ? (
@@ -215,6 +238,11 @@ export const ProductList = () => {
               sort={sort}
               order={order}
               onSortChange={handleSort}
+              inventory={
+                PRODUCT_EDITABLE
+                  ? { soldSiteChoices: (options?.sold_site || []).map((option) => option.value), onSaved: handleInventorySaved }
+                  : undefined
+              }
             />
             {meta && (
               <Footer>

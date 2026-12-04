@@ -63,6 +63,41 @@ class Product < ApplicationRecord
     validate :genre_ids_must_exist
   end
 
+  # 一覧での在庫数・sold_site の変更（docs/02-product-list.md の「在庫数・sold_site の変更」）。
+  #
+  # **DB だけを書き換える。** 正本はスプレッドシートで、CSV 出力のたびにシートの値で products が
+  # 上書きされるため、ここで変えた値は次の CSV 出力で元に戻る（2026-12-04 にそれでよいと決定。
+  # シートへの書き戻しは後で検討）。
+  #
+  # 在庫数の変更に合わせて次を連動させる（クライアント依頼・2026-11）。
+  # - 1以上 → 0: sold_date を今日に（入っていればそのまま）、sales_status を Sold Out
+  # - 0 → 1以上: sales_status を In Stock に戻し、sold_date と sold_site を空に（0 にしたときの取り消し）
+  INVENTORY_COLUMNS = %w[quantity sold_date sold_site sales_status].freeze
+
+  with_options on: :inventory do
+    validates :quantity, numericality: { only_integer: true, greater_than_or_equal_to: 0 }
+    validates :sold_site, length: { maximum: 255 }
+  end
+
+  # attrs は quantity / sold_site のどちらか、または両方
+  def update_inventory(attrs)
+    was = quantity.to_i
+    self.sold_site = attrs[:sold_site].presence if attrs.key?(:sold_site)
+    if attrs.key?(:quantity)
+      self.quantity = attrs[:quantity]
+      now = quantity.to_i
+      if was.positive? && now.zero?
+        self.sold_date ||= Date.current
+        self.sales_status = 'Sold Out'
+      elsif was.zero? && now.positive?
+        self.sales_status = 'In Stock'
+        self.sold_date = nil
+        self.sold_site = nil unless attrs.key?(:sold_site)
+      end
+    end
+    save(context: :inventory)
+  end
+
   # 同じ discogs_release_id の商品として並べる列（99 B-6 で確定）
   SAME_RELEASE_COLUMNS = %w[SKU record_grading price_jpy price_usd quantity].freeze
 

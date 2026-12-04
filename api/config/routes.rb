@@ -13,6 +13,9 @@ Rails.application.routes.draw do
       collection do
         get :filter_options
       end
+      member do
+        patch :inventory
+      end
     end
     resources :genres, only: %i[index create update destroy]
     resources :description_templates, only: %i[index create update destroy] do

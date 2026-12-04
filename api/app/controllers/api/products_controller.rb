@@ -1,6 +1,7 @@
 module Api
   # 商品一覧・検索（docs/02-product-list.md）と商品詳細（docs/03-product-detail.md）。
-  # 更新（update）は入力チェックのみで、まだ保存しない。
+  # 更新（update）は入力チェックのみで、まだ保存しない。一覧での在庫数・sold_site の変更（inventory）は
+  # DB だけを書き換える（次の CSV 出力でスプレッドシートの値に戻る）。
   class ProductsController < ApplicationController
     # GET /api/products
     def index
@@ -39,6 +40,20 @@ module Api
 
       if product.valid?(:admin_form)
         render json: { product: product.as_json(only: Product::DETAIL_COLUMNS), persisted: false }
+      else
+        render json: { errors: product.errors.to_hash }, status: :unprocessable_entity
+      end
+    end
+
+    # PATCH /api/products/:sku/inventory
+    # 一覧での在庫数・sold_site の変更。**DB だけを書き換え、次の CSV 出力でシートの値に戻る**
+    # （Product#update_inventory）。連動して変わった列も含めて返す
+    def inventory
+      product = find_product
+      return render_not_found if product.nil?
+
+      if product.update_inventory(params.require(:product).permit(:quantity, :sold_site).to_h.symbolize_keys)
+        render json: { product: product.as_json(only: Product::INVENTORY_COLUMNS) }
       else
         render json: { errors: product.errors.to_hash }, status: :unprocessable_entity
       end

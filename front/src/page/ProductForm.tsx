@@ -15,6 +15,7 @@ import {
 import { SameReleaseList } from '../parts/SameReleaseList';
 import { Button, PrimaryButton } from '../parts/ui';
 import { api } from '../lib/api';
+import { PRODUCT_EDITABLE } from '../lib/edit';
 import { formatArtist, FromListState } from '../lib/format';
 import { FilterOptions, ProductDetailResponse, SameReleaseItem } from '../types/product';
 
@@ -23,9 +24,9 @@ import { FilterOptions, ProductDetailResponse, SameReleaseItem } from '../types/
 // **保存 API は入力チェックだけ行い、まだ保存しない**（PATCH /api/products/:sku が persisted: false を返す）。
 // CSV 出力のたびにスプレッドシートの値で products が上書きされるため、保存先が決まるまでは書き込まない。
 //
-// 本番で「保存できた」と誤解されないよう、編集は環境変数 REACT_APP_PRODUCT_EDIT=true のときだけ有効にする。
-// 未設定なら従来どおり閲覧のみ。
-const EDITABLE = process.env.REACT_APP_PRODUCT_EDIT === 'true';
+// 本番で「保存できた」と誤解されないよう、編集は環境変数 REACT_APP_PRODUCT_EDIT=true のときだけ有効にする
+// （lib/edit.ts）。未設定なら従来どおり閲覧のみ。
+const EDITABLE = PRODUCT_EDITABLE;
 
 const BackLink = styled(Link)`
   flex-shrink: 0;

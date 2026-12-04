@@ -1,6 +1,7 @@
 import { MouseEvent } from 'react';
 import { Link, useLocation, useNavigate } from 'react-router-dom';
 import styled from 'styled-components';
+import { InventoryPatch, QuantityEditor, SoldSiteEditor } from './InventoryEditors';
 import { COMPACT_VH } from './Layout';
 import { GenreOption, Product } from '../types/product';
 
@@ -16,7 +17,7 @@ type Column = {
 const COLUMNS: Column[] = [
   { key: 'SKU', label: 'SKU', align: 'right', maxWidth: '80px' },
   { key: 'artist', label: 'artist', maxWidth: '180px' },
-  { key: 'title', label: 'title', maxWidth: '240px' },
+  { key: 'title', label: 'title', maxWidth: '210px' },
   { key: 'label', label: 'label', maxWidth: '150px' },
   { key: 'country', label: 'country', maxWidth: '100px' },
   { key: 'number', label: 'number', maxWidth: '120px' },
@@ -106,6 +107,9 @@ const Arrow = styled.span`
   color: #3b5d8f;
 `;
 
+// 一覧で変えられる列（inventory を渡したとき）
+const INVENTORY_KEYS: (keyof Product)[] = ['quantity', 'sold_site'];
+
 type Props = {
   products: Product[];
   // ジャンルマスタ。products.genre は "1_19" のような id の連結なので、
@@ -114,9 +118,15 @@ type Props = {
   sort: string;
   order: 'asc' | 'desc';
   onSortChange: (column: string) => void;
+  // 在庫数・sold_site を一覧で変えられるようにする（REACT_APP_PRODUCT_EDIT=true のときだけ）。
+  // 渡さなければ従来どおり文字で出す
+  inventory?: {
+    soldSiteChoices: string[];
+    onSaved: (sku: number, patch: InventoryPatch) => void;
+  };
 };
 
-export const ProductTable = ({ products, genres, sort, order, onSortChange }: Props) => {
+export const ProductTable = ({ products, genres, sort, order, onSortChange, inventory }: Props) => {
   const genreNames = new Map(genres.map((genre) => [String(genre.id), genre.sub]));
   const navigate = useNavigate();
   const location = useLocation();
@@ -163,11 +173,21 @@ export const ProductTable = ({ products, genres, sort, order, onSortChange }: Pr
                 column.key === 'genre' ? genreLabel(product.genre) : raw == null ? '' : String(raw);
               return (
                 // 省略表示した文字列はホバーで全文を出す
-                <Td key={column.key} $align={column.align} $maxWidth={column.maxWidth} title={text}>
+                <Td
+                  key={column.key}
+                  $align={column.align}
+                  // 編集用の部品は幅の上限で切れないようにする
+                  $maxWidth={inventory && INVENTORY_KEYS.includes(column.key) ? undefined : column.maxWidth}
+                  title={inventory && INVENTORY_KEYS.includes(column.key) ? undefined : text}
+                >
                   {column.key === 'SKU' ? (
                     <SkuLink to={`/products/${product.SKU}`} state={fromList}>
                       {text}
                     </SkuLink>
+                  ) : inventory && column.key === 'quantity' ? (
+                    <QuantityEditor product={product} onSaved={inventory.onSaved} />
+                  ) : inventory && column.key === 'sold_site' ? (
+                    <SoldSiteEditor product={product} onSaved={inventory.onSaved} choices={inventory.soldSiteChoices} />
                   ) : (
                     text
                   )}
