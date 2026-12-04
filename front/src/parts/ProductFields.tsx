@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { Fragment, ReactNode, useState } from 'react';
 import styled from 'styled-components';
 import { DescriptionPicker } from './DescriptionPicker';
 import { GenrePicker } from './GenrePicker';
@@ -70,6 +70,8 @@ const ITEM_CONDITIONS = ['New', 'Used'] as const;
 
 type Section = {
   title: string;
+  // 呼び出し側から、このパネルの直後に差し込むものを渡せるようにする目印（Props の afterStatus）
+  slot?: 'status';
   note?: string;
   discogs?: boolean;
   // 値が入っている項目だけ出す。1つも無ければパネルごと出さない
@@ -129,6 +131,7 @@ const COLUMNS: Section[][] = [
   [
     {
       title: '価格・在庫・ステータス',
+      slot: 'status',
       fields: [
         { key: 'price_jpy', kind: 'integer' },
         { key: 'price_usd', kind: 'decimal' },
@@ -336,9 +339,12 @@ type Props = {
   options: FilterOptions | null;
   editable: boolean;
   onChange: (key: string, value: string) => void;
+  // 「価格・在庫・ステータス」の直後（3列目の sales_status の下）に出すもの。
+  // 詳細では「同じ discogs_release_id の商品」を置く（クライアント依頼・2026-11。開いたらスクロールせずに見えるように）
+  afterStatus?: ReactNode;
 };
 
-export const ProductFields = ({ values, initialValues, errors, options, editable, onChange }: Props) => {
+export const ProductFields = ({ values, initialValues, errors, options, editable, onChange, afterStatus }: Props) => {
   const genres = options?.genres || [];
   const [genrePickerOpen, setGenrePickerOpen] = useState(false);
   const [templateTarget, setTemplateTarget] = useState<DescriptionTarget | null>(null);
@@ -435,7 +441,13 @@ export const ProductFields = ({ values, initialValues, errors, options, editable
       case 'link':
         return (
           <InlineRow>
-            <TextInput id={id} value={value} readOnly={readOnly} $invalid={invalid} onChange={(e) => change(e.target.value)} />
+            <TextInput
+              id={id}
+              value={value}
+              readOnly={readOnly}
+              $invalid={invalid}
+              onChange={(e) => change(e.target.value)}
+            />
             {value && (
               <OpenLink href={value} target="_blank" rel="noreferrer">
                 開く
@@ -534,28 +546,33 @@ export const ProductFields = ({ values, initialValues, errors, options, editable
         <Column key={sections[0].title}>
           {sections.map((section) => {
             const SectionPanel = section.discogs ? DiscogsPanel : Panel;
-            const fields = section.onlyFilled ? section.fields.filter((field) => initialValues[field.key]) : section.fields;
+            const fields = section.onlyFilled
+              ? section.fields.filter((field) => initialValues[field.key])
+              : section.fields;
             if (fields.length === 0) return null;
             return (
-              <SectionPanel key={section.title}>
-                <PanelTitle>{section.title}</PanelTitle>
-                {section.note && <PanelNote>{section.note}</PanelNote>}
-                <Fields>
-                  {fields.map((field) =>
-                    field.key === 'discogs_release_id' ? (
-                      <ReleaseIdRow key={field.key}>
-                        {renderField(field)}
-                        {/* GET /api/discogs/releases/:id ができるまで押せない（docs/03 の「Discogs 読込」） */}
-                        <LoadButton type="button" disabled title="準備中">
-                          読込
-                        </LoadButton>
-                      </ReleaseIdRow>
-                    ) : (
-                      renderField(field)
-                    ),
-                  )}
-                </Fields>
-              </SectionPanel>
+              <Fragment key={section.title}>
+                <SectionPanel>
+                  <PanelTitle>{section.title}</PanelTitle>
+                  {section.note && <PanelNote>{section.note}</PanelNote>}
+                  <Fields>
+                    {fields.map((field) =>
+                      field.key === 'discogs_release_id' ? (
+                        <ReleaseIdRow key={field.key}>
+                          {renderField(field)}
+                          {/* GET /api/discogs/releases/:id ができるまで押せない（docs/03 の「Discogs 読込」） */}
+                          <LoadButton type="button" disabled title="準備中">
+                            読込
+                          </LoadButton>
+                        </ReleaseIdRow>
+                      ) : (
+                        renderField(field)
+                      ),
+                    )}
+                  </Fields>
+                </SectionPanel>
+                {section.slot === 'status' && afterStatus}
+              </Fragment>
             );
           })}
         </Column>

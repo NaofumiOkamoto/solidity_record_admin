@@ -1,6 +1,7 @@
 import { MouseEvent } from 'react';
 import { Link, useLocation, useNavigate } from 'react-router-dom';
 import styled from 'styled-components';
+import { COMPACT_VH } from './Layout';
 import { GenreOption, Product } from '../types/product';
 
 // 一覧に出している列はすべてソートできる（API 側の SORTABLE と対応）
@@ -33,10 +34,11 @@ const COLUMNS: Column[] = [
 // 表の中だけをスクロールさせ、見出し行（Th の position: sticky）を常に見えるようにする。
 // 横スクロールのために overflow を付けている以上、sticky はこの箱に対して効くため、
 // 箱に高さの上限が無いと縦に伸びきってしまい見出しが固定されない（ジャンル一覧と同じ）。
-// 上限は、件数・ページ送りの行と下のページ送りが同じ画面に収まる高さ
+// 上限は、件数・ページ送りの行と下のページ送りが同じ画面に収まる高さ。
+// 商品一覧は本文を縮めている（Layout の compact）ので、100vh ではなく COMPACT_VH を基準にする
 const Scroll = styled.div`
   overflow: auto;
-  max-height: max(320px, calc(100vh - 140px));
+  max-height: max(320px, calc(${COMPACT_VH} - 150px));
   background-color: #fff;
   border: solid 1px #ddd;
   border-radius: 4px;
@@ -55,7 +57,9 @@ const Th = styled.th<{ $align?: string }>`
   z-index: 1;
   background-color: #f5f5f5;
   border-bottom: solid 2px #e0e0e0;
-  padding: 10px 12px;
+  /* 左右の余白は 8px。15列あるので、12px だと MacBook Air 13 インチ（ウィンドウ幅 約1200px）で
+     右端の「在庫」がはみ出した（2026-12-04） */
+  padding: 10px 8px;
   text-align: ${(p) => p.$align || 'left'};
   font-size: 12px;
   color: #555;
@@ -68,7 +72,7 @@ const Th = styled.th<{ $align?: string }>`
 `;
 const Td = styled.td<{ $align?: string; $maxWidth?: string }>`
   border-bottom: solid 1px #eee;
-  padding: 8px 12px;
+  padding: 8px 8px;
   text-align: ${(p) => p.$align || 'left'};
   max-width: ${(p) => p.$maxWidth || 'none'};
   overflow: hidden;

@@ -146,9 +146,6 @@ const UNDER_CONSIDERATION = [
   'weight：format を変えたときに、format に合わせた重さを自動で入れる',
   '入力候補：artist・label なども、過去の入力から候補を出す（今は country・format・sold_site・sales_status のみ）',
 ];
-const Wide = styled(Panel)`
-  margin-top: 16px;
-`;
 // 保存ボタンは長いフォームのどこからでも押せるよう、画面下に固定する
 const ActionBar = styled.div`
   position: sticky;
@@ -308,7 +305,7 @@ export const ProductForm = () => {
   const quantity = initialValues?.quantity;
 
   return (
-    <Layout>
+    <Layout compact>
       <Heading>
         <BackLink to={backTo}>← 一覧に戻る</BackLink>
         {!isLoading && initialValues && (
@@ -368,14 +365,16 @@ export const ProductForm = () => {
             options={options}
             editable={EDITABLE}
             onChange={handleChange}
+            afterStatus={
+              hasReleaseId && (
+                <Panel>
+                  <PanelTitle>同じ discogs_release_id の商品（{sameRelease.length}件）</PanelTitle>
+                  <SameReleaseList items={sameRelease} from={from} />
+                </Panel>
+              )
+            }
           />
 
-          {hasReleaseId && (
-            <Wide>
-              <PanelTitle>同じ discogs_release_id の商品（{sameRelease.length}件）</PanelTitle>
-              <SameReleaseList items={sameRelease} from={from} />
-            </Wide>
-          )}
 
           {EDITABLE && (
             <ActionBar>

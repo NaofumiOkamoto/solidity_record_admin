@@ -170,7 +170,7 @@ export const ProductList = () => {
   };
 
   return (
-    <Layout>
+    <Layout compact>
       <h2>商品一覧</h2>
 
       <ProductSearchForm

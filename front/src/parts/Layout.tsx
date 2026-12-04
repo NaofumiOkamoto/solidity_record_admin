@@ -96,6 +96,13 @@ const Main = styled.main`
   padding: 24px;
 `;
 
+// 情報量の多い画面（商品一覧・商品詳細）は本文を 80% に縮める（クライアント依頼・2026-11「全体の画面表示を20%小さく」）。
+// ヘッダーは縮めない（画面を移るたびにヘッダーの大きさが変わらないように）。
+// CSS の zoom は中の長さをすべて縮めるので、100vh も 80% になる。画面の高さを基準にする箇所は
+// 100vh の代わりに COMPACT_VH を使う
+export const COMPACT_ZOOM = 0.8;
+export const COMPACT_VH = `${100 / COMPACT_ZOOM}vh`;
+
 // 1件ぶんのリンク。今いる画面はリンクにせず、未実装の画面は押せない状態で出す
 const MenuItem = ({ menu, pathname }: { menu: Menu; pathname: string }) => {
   if (!menu.enabled) return <Disabled title={menu.note}>{menu.label}</Disabled>;
@@ -147,9 +154,11 @@ const MenuGroup = ({ label, menus, pathname }: { label: string; menus: Menu[]; p
 
 type Props = {
   children: ReactNode;
+  // 本文を COMPACT_ZOOM に縮める
+  compact?: boolean;
 };
 
-export const Layout = ({ children }: Props) => {
+export const Layout = ({ children, compact }: Props) => {
   const { pathname } = useLocation();
 
   return (
@@ -173,7 +182,7 @@ export const Layout = ({ children }: Props) => {
           })}
         </Nav>
       </Header>
-      <Main>{children}</Main>
+      <Main style={compact ? { zoom: COMPACT_ZOOM } : undefined}>{children}</Main>
     </>
   );
 };

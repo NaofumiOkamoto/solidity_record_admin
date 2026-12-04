@@ -23,6 +23,13 @@ const ItemLink = styled(Link)`
     text-decoration: underline;
   }
 `;
+// 1行の読み方。値を「/」で並べただけなので、何の値かを見出しの下に固定で出す（クライアント依頼・2026-11）
+const Legend = styled.p`
+  margin: -6px 0 8px;
+  font-family: Menlo, Consolas, monospace;
+  font-size: 12px;
+  color: #888;
+`;
 const Empty = styled.p`
   margin: 0;
   font-size: 14px;
@@ -41,20 +48,21 @@ type Props = {
   from?: string;
 };
 
-export const SameReleaseList = ({ items, from }: Props) => {
-  if (items.length === 0) {
-    return <Empty>同じ discogs_release_id の商品はありません</Empty>;
-  }
-
-  return (
-    <List>
-      {items.map((item) => (
-        <Item key={item.SKU}>
-          <ItemLink to={`/products/${item.SKU}`} state={{ from }}>
-            {formatItem(item)}
-          </ItemLink>
-        </Item>
-      ))}
-    </List>
-  );
-};
+export const SameReleaseList = ({ items, from }: Props) => (
+  <>
+    <Legend>SKU/record_grading/price_jpy/price_usd/quantity</Legend>
+    {items.length === 0 ? (
+      <Empty>同じ discogs_release_id の商品はありません</Empty>
+    ) : (
+      <List>
+        {items.map((item) => (
+          <Item key={item.SKU}>
+            <ItemLink to={`/products/${item.SKU}`} state={{ from }}>
+              {formatItem(item)}
+            </ItemLink>
+          </Item>
+        ))}
+      </List>
+    )}
+  </>
+);
