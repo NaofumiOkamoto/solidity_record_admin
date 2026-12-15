@@ -18,6 +18,8 @@ Rails.application.routes.draw do
       end
     end
     resources :genres, only: %i[index create update destroy]
+    get 'discogs/releases/:id', to: 'discogs#release'
+    get 'discogs/releases/:id/raw', to: 'discogs#raw'
     resources :description_templates, only: %i[index create update destroy] do
       collection do
         post :translate

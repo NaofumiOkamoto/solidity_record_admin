@@ -1,9 +1,13 @@
 import { Fragment, ReactNode, useState } from 'react';
 import styled from 'styled-components';
 import { DescriptionPicker } from './DescriptionPicker';
+import { DiscogsImport } from './DiscogsImport';
 import { GenrePicker } from './GenrePicker';
+import { Help, Tip } from './MasterTable';
 import { Button, FieldLabel, Input, Select } from './ui';
+import { apiBaseUrl } from '../lib/api';
 import { DescriptionTarget } from '../lib/descriptionTemplates';
+import { DISCOGS_FIELD_HELP } from '../lib/discogsRules';
 import { FilterOptions, ProductDetail } from '../types/product';
 
 // 商品の入力欄一式（docs/03-product-detail.md）。詳細兼編集（/products/:sku）と、
@@ -42,6 +46,8 @@ export type Field = {
   readOnly?: boolean;
   // 入力欄の下に出す説明（編集できるときだけ）
   hint?: string;
+  // 項目名の横の「?」に出す説明（ホバーかフォーカスで出る。閲覧のみでも出す）
+  help?: string;
   // 日本語の説明文の欄に「定型文から選ぶ」を付ける。英語の欄（_jp → _en）も一緒に書き換える
   templates?: DescriptionTarget;
 };
@@ -89,14 +95,14 @@ const COLUMNS: Section[][] = [
       // 90 の Discogs 読込マッピングのうち、フォームに載る項目。
       // genre は Discogs のジャンル体系と1対1に対応しないので含めない（手で選ぶ）
       fields: [
-        { key: 'discogs_release_id', kind: 'integer' },
-        { key: 'artist' },
-        { key: 'title' },
-        { key: 'label' },
-        { key: 'country', kind: 'combo', choices: 'country' },
-        { key: 'number' },
-        { key: 'release_year', kind: 'integer' },
-        { key: 'format', kind: 'combo', choices: 'format' },
+        { key: 'discogs_release_id', kind: 'integer', help: DISCOGS_FIELD_HELP.discogs_release_id },
+        { key: 'artist', help: DISCOGS_FIELD_HELP.artist },
+        { key: 'title', help: DISCOGS_FIELD_HELP.title },
+        { key: 'label', help: DISCOGS_FIELD_HELP.label },
+        { key: 'country', kind: 'combo', choices: 'country', help: DISCOGS_FIELD_HELP.country },
+        { key: 'number', help: DISCOGS_FIELD_HELP.number },
+        { key: 'release_year', kind: 'integer', help: DISCOGS_FIELD_HELP.release_year },
+        { key: 'format', kind: 'combo', choices: 'format', help: DISCOGS_FIELD_HELP.format },
       ],
     },
     {
@@ -237,6 +243,17 @@ const ReleaseIdRow = styled.div`
     flex: 1;
   }
 `;
+// 「?」の説明。入力欄より前面に出す（MasterTable の Tip は表の見出し用で z-index が低い）
+const FieldTip = styled(Tip)`
+  z-index: 10;
+  width: 320px;
+`;
+const ReleaseLinks = styled.div`
+  display: flex;
+  gap: 14px;
+  margin-top: 4px;
+  font-size: 12px;
+`;
 const LoadButton = styled(Button)`
   flex-shrink: 0;
   padding: 6px 14px;
@@ -347,6 +364,9 @@ type Props = {
 export const ProductFields = ({ values, initialValues, errors, options, editable, onChange, afterStatus }: Props) => {
   const genres = options?.genres || [];
   const [genrePickerOpen, setGenrePickerOpen] = useState(false);
+  const [discogsOpen, setDiscogsOpen] = useState(false);
+  const releaseId = (values.discogs_release_id || '').trim();
+  const validReleaseId = /^[1-9]\d*$/.test(releaseId);
   const [templateTarget, setTemplateTarget] = useState<DescriptionTarget | null>(null);
 
   const valuesOf = (column: keyof FilterOptions): string[] => {
@@ -521,6 +541,11 @@ export const ProductFields = ({ values, initialValues, errors, options, editable
     <div key={field.key}>
       <FieldLabel htmlFor={`product-${field.key}`}>
         {field.key}
+        {field.help && (
+          <Help tabIndex={0} role="note" aria-label={field.help}>
+            ?<FieldTip $align="left">{field.help}</FieldTip>
+          </Help>
+        )}
         {editable && (values[field.key] ?? '') !== (initialValues[field.key] ?? '') && <Changed>変更あり</Changed>}
       </FieldLabel>
       {renderControl(field)}
@@ -558,13 +583,41 @@ export const ProductFields = ({ values, initialValues, errors, options, editable
                   <Fields>
                     {fields.map((field) =>
                       field.key === 'discogs_release_id' ? (
-                        <ReleaseIdRow key={field.key}>
-                          {renderField(field)}
-                          {/* GET /api/discogs/releases/:id ができるまで押せない（docs/03 の「Discogs 読込」） */}
-                          <LoadButton type="button" disabled title="準備中">
-                            読込
-                          </LoadButton>
-                        </ReleaseIdRow>
+                        <div key={field.key}>
+                          <ReleaseIdRow>
+                            {renderField(field)}
+                            {/* 閲覧のみでも押せる（Discogs の値を見るだけ）。docs/03 の「Discogs 読込」 */}
+                            <LoadButton
+                              type="button"
+                              disabled={!validReleaseId}
+                              title={validReleaseId ? 'Discogs から読み込む' : 'discogs_release_id を入れてください'}
+                              onClick={() => setDiscogsOpen(true)}
+                            >
+                              読込
+                            </LoadButton>
+                          </ReleaseIdRow>
+                          {/* 取り込む値の元を確かめられるよう、商品ページと API の JSON へのリンクを出す */}
+                          {validReleaseId && (
+                            <ReleaseLinks>
+                              <OpenLink
+                                href={`https://www.discogs.com/release/${releaseId}`}
+                                target="_blank"
+                                rel="noreferrer"
+                              >
+                                Discogs のページ
+                              </OpenLink>
+                              <OpenLink
+                                // api.discogs.com を直接開くと、一部の release は認証が要ると断られるので、
+                                // こちらの API がトークンを付けて取った JSON を開く
+                                href={`${apiBaseUrl}/api/discogs/releases/${releaseId}/raw`}
+                                target="_blank"
+                                rel="noreferrer"
+                              >
+                                API（JSON）
+                              </OpenLink>
+                            </ReleaseLinks>
+                          )}
+                        </div>
                       ) : (
                         renderField(field)
                       ),
@@ -577,6 +630,15 @@ export const ProductFields = ({ values, initialValues, errors, options, editable
           })}
         </Column>
       ))}
+      {discogsOpen && (
+        <DiscogsImport
+          releaseId={releaseId}
+          current={values}
+          readOnly={!editable}
+          onApply={(imported) => Object.entries(imported).forEach(([key, value]) => onChange(key, value))}
+          onClose={() => setDiscogsOpen(false)}
+        />
+      )}
       {templateTarget && (
         <DescriptionPicker
           open
