@@ -309,6 +309,25 @@ const Changed = styled.span`
   font-size: 11px;
   color: #b07d12;
 `;
+// Discogs 読込で取り込んだ項目。入力欄を薄い青にし、項目名の横に「Discogs から」と出す
+const ImportedTag = styled.span`
+  margin-left: 6px;
+  padding: 0 5px;
+  border-radius: 3px;
+  background-color: #dfe9f7;
+  color: #2f5a94;
+  font-size: 11px;
+`;
+const FieldWrap = styled.div<{ $imported: boolean }>`
+  ${(p) =>
+    p.$imported &&
+    `
+    input, textarea, select {
+      background-color: #eef4fc;
+      border-color: #7d9fcf;
+    }
+  `}
+`;
 const Chips = styled.div`
   display: flex;
   flex-wrap: wrap;
@@ -369,6 +388,9 @@ export const ProductFields = ({ values, initialValues, errors, options, editable
   const genres = options?.genres || [];
   const [genrePickerOpen, setGenrePickerOpen] = useState(false);
   const [discogsOpen, setDiscogsOpen] = useState(false);
+  // Discogs 読込で取り込んだ値（項目 → 値）。取り込んだ項目を強調し続けるために使う（数秒で消すと、目を離した間に
+  // どれを取り込んだか分からなくなるため。2026-12-16）
+  const [imported, setImported] = useState<FormValues>({});
   const releaseId = (values.discogs_release_id || '').trim();
   const validReleaseId = /^[1-9]\d*$/.test(releaseId);
 
@@ -556,8 +578,11 @@ export const ProductFields = ({ values, initialValues, errors, options, editable
     }
   };
 
+  // Discogs 読込で取り込んだ値のまま残っている項目。手で書き換えたり「元に戻す」で戻したりすると外れる
+  const isImported = (key: string) => key in imported && (values[key] ?? '') === imported[key];
+
   const renderField = (field: Field) => (
-    <div key={field.key}>
+    <FieldWrap key={field.key} $imported={editable && isImported(field.key)}>
       <FieldLabel htmlFor={`product-${field.key}`}>
         {field.key}
         {field.help && (
@@ -566,6 +591,7 @@ export const ProductFields = ({ values, initialValues, errors, options, editable
           </Help>
         )}
         {editable && (values[field.key] ?? '') !== (initialValues[field.key] ?? '') && <Changed>変更あり</Changed>}
+        {editable && isImported(field.key) && <ImportedTag>Discogs から</ImportedTag>}
       </FieldLabel>
       {renderControl(field)}
       {/* 閲覧のみの画面（本番）でも、操作のイメージを見てもらえるよう開けるようにする。反映はできない */}
@@ -581,7 +607,7 @@ export const ProductFields = ({ values, initialValues, errors, options, editable
           {message}
         </ErrorText>
       ))}
-    </div>
+    </FieldWrap>
   );
 
   return (
@@ -654,7 +680,10 @@ export const ProductFields = ({ values, initialValues, errors, options, editable
           releaseId={releaseId}
           current={values}
           readOnly={!editable}
-          onApply={(imported) => Object.entries(imported).forEach(([key, value]) => update(key, value))}
+          onApply={(values) => {
+            Object.entries(values).forEach(([key, value]) => update(key, value));
+            setImported((current) => ({ ...current, ...values }));
+          }}
           onClose={() => setDiscogsOpen(false)}
         />
       )}

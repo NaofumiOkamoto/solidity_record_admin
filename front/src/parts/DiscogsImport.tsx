@@ -63,8 +63,19 @@ const KeyCell = styled.td`
   white-space: nowrap;
   color: #555;
 `;
-const Current = styled.td`
+// 今の値と Discogs の値が違う行（取り込める行）は目立たせ、同じ行は薄くする
+const Row = styled.tr<{ $state: 'diff' | 'same' | 'none' }>`
+  background-color: ${(p) => (p.$state === 'diff' ? '#fff8e1' : 'transparent')};
+  ${(p) => p.$state === 'same' && '& td { color: #aaa; }'}
+`;
+// 違う行では、今の値に取り消し線を引いて「これが変わる」と分かるようにする
+const Current = styled.td<{ $replaced: boolean }>`
   color: #777;
+  text-decoration: ${(p) => (p.$replaced ? 'line-through' : 'none')};
+`;
+const After = styled.td<{ $diff: boolean }>`
+  font-weight: ${(p) => (p.$diff ? 'bold' : 'normal')};
+  color: ${(p) => (p.$diff ? '#2f5a94' : 'inherit')};
 `;
 const Same = styled.span`
   font-size: 12px;
@@ -154,8 +165,9 @@ const DiscogsImportBody = ({ releaseId, current, readOnly, onApply, onClose }: P
                 const before = current[key] || '';
                 const after = text(data.values[key]);
                 const same = before === after;
+                const diff = !same && after !== '';
                 return (
-                  <tr key={key}>
+                  <Row key={key} $state={diff ? 'diff' : same ? 'same' : 'none'}>
                     {!readOnly && (
                       <CheckCell>
                         {!same && after !== '' && (
@@ -169,12 +181,12 @@ const DiscogsImportBody = ({ releaseId, current, readOnly, onApply, onClose }: P
                       </CheckCell>
                     )}
                     <KeyCell>{key}</KeyCell>
-                    <Current>{before || <Empty>（空）</Empty>}</Current>
-                    <td>
+                    <Current $replaced={diff && before !== ''}>{before || <Empty>（空）</Empty>}</Current>
+                    <After $diff={diff}>
                       {after || <Empty>（Discogs に無し）</Empty>}
                       {same && after !== '' && <Same>（同じ）</Same>}
-                    </td>
-                  </tr>
+                    </After>
+                  </Row>
                 );
               })}
             </tbody>
