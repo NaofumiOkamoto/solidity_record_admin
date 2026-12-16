@@ -12,16 +12,6 @@ const Header = styled.header`
   border-bottom: solid 2px #ebebeb;
   background-color: #fff;
 `;
-// 行き先は常にトップなので、各画面から渡させず Layout 側で判断する
-const BackLink = styled(Link)`
-  font-size: 14px;
-  color: #3b5d8f;
-  text-decoration: none;
-  white-space: nowrap;
-  &:hover {
-    text-decoration: underline;
-  }
-`;
 const TitleLink = styled(Link)`
   font-size: 18px;
   font-weight: bold;
@@ -164,7 +154,6 @@ export const Layout = ({ children, compact }: Props) => {
   return (
     <>
       <Header>
-        {pathname !== '/' && <BackLink to="/">← 戻る</BackLink>}
         <TitleLink to="/">Solidity Records 管理画面</TitleLink>
         <Nav>
           {MENUS.map((menu, index) => {
