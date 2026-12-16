@@ -59,6 +59,12 @@ module Api
       end
     end
 
+    # GET /api/products/suggestions?column=artist&q=...
+    # 入力欄の候補（ProductSearch.suggestions）
+    def suggestions
+      render json: { values: ProductSearch.suggestions(params[:column].to_s, params[:q]) }
+    end
+
     # GET /api/products/filter_options
     # 検索フォームのプルダウンの選択肢を実データから返す
     def filter_options

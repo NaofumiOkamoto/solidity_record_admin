@@ -4,10 +4,12 @@ import { DescriptionPicker } from './DescriptionPicker';
 import { DiscogsImport } from './DiscogsImport';
 import { GenrePicker } from './GenrePicker';
 import { Help, Tip } from './MasterTable';
+import { SuggestColumn, Suggestions } from './Suggestions';
 import { Button, FieldLabel, Input, Select } from './ui';
 import { apiBaseUrl } from '../lib/api';
 import { DescriptionTarget } from '../lib/descriptionTemplates';
 import { DISCOGS_FIELD_HELP } from '../lib/discogsRules';
+import { FORMAT_WEIGHT_HINT, weightForFormat } from '../lib/formatWeight';
 import { FilterOptions, ProductDetail } from '../types/product';
 
 // 商品の入力欄一式（docs/03-product-detail.md）。詳細兼編集（/products/:sku）と、
@@ -48,6 +50,8 @@ export type Field = {
   hint?: string;
   // 項目名の横の「?」に出す説明（ホバーかフォーカスで出る。閲覧のみでも出す）
   help?: string;
+  // 打った文字に合う実データの値を候補に出す（Suggestions）
+  suggest?: SuggestColumn;
   // 日本語の説明文の欄に「定型文から選ぶ」を付ける。英語の欄（_jp → _en）も一緒に書き換える
   templates?: DescriptionTarget;
 };
@@ -96,9 +100,9 @@ const COLUMNS: Section[][] = [
       // genre は Discogs のジャンル体系と1対1に対応しないので含めない（手で選ぶ）
       fields: [
         { key: 'discogs_release_id', kind: 'integer', help: DISCOGS_FIELD_HELP.discogs_release_id },
-        { key: 'artist', help: DISCOGS_FIELD_HELP.artist },
+        { key: 'artist', help: DISCOGS_FIELD_HELP.artist, suggest: 'artist' },
         { key: 'title', help: DISCOGS_FIELD_HELP.title },
-        { key: 'label', help: DISCOGS_FIELD_HELP.label },
+        { key: 'label', help: DISCOGS_FIELD_HELP.label, suggest: 'label' },
         { key: 'country', kind: 'combo', choices: 'country', help: DISCOGS_FIELD_HELP.country },
         { key: 'number', help: DISCOGS_FIELD_HELP.number },
         { key: 'release_year', kind: 'integer', help: DISCOGS_FIELD_HELP.release_year },
@@ -129,7 +133,7 @@ const COLUMNS: Section[][] = [
         { key: 'cover_description_en', kind: 'textarea' },
         { key: 'mp3_A', kind: 'link' },
         { key: 'mp3_B', kind: 'link' },
-        { key: 'weight', kind: 'integer' },
+        { key: 'weight', kind: 'integer', hint: FORMAT_WEIGHT_HINT },
         { key: 'img_count', kind: 'integer' },
       ],
     },
@@ -367,6 +371,16 @@ export const ProductFields = ({ values, initialValues, errors, options, editable
   const [discogsOpen, setDiscogsOpen] = useState(false);
   const releaseId = (values.discogs_release_id || '').trim();
   const validReleaseId = /^[1-9]\d*$/.test(releaseId);
+
+  // 値を変える。format を変えたら weight も合わせる（クライアント依頼。条件に無い format なら weight はそのまま）。
+  // 手入力でも Discogs 読込でも同じように連動させるため、ここを通す
+  const update = (key: string, value: string) => {
+    onChange(key, value);
+    if (key === 'format') {
+      const weight = weightForFormat(value);
+      if (weight !== null) onChange('weight', String(weight));
+    }
+  };
   const [templateTarget, setTemplateTarget] = useState<DescriptionTarget | null>(null);
 
   const valuesOf = (column: keyof FilterOptions): string[] => {
@@ -434,7 +448,7 @@ export const ProductFields = ({ values, initialValues, errors, options, editable
     const readOnly = !editable || !!field.readOnly;
     const invalid = !!errors[field.key];
     const change = (next: string) => {
-      onChange(field.key, next);
+      update(field.key, next);
       // 売れた日を入れたら在庫を落とす（クライアント依頼）。日付を消したときは戻さない。
       // 戻すべき値（売れる前の quantity）が分からず、取り消しは「元に戻す」で足りるため
       if (field.key === 'sold_date' && next) {
@@ -525,14 +539,19 @@ export const ProductFields = ({ values, initialValues, errors, options, editable
         );
       default:
         return (
-          <TextInput
-            id={id}
-            value={value}
-            readOnly={readOnly}
-            $invalid={invalid}
-            inputMode={field.kind === 'integer' ? 'numeric' : field.kind === 'decimal' ? 'decimal' : undefined}
-            onChange={(e) => change(e.target.value)}
-          />
+          <>
+            <TextInput
+              id={id}
+              value={value}
+              readOnly={readOnly}
+              $invalid={invalid}
+              inputMode={field.kind === 'integer' ? 'numeric' : field.kind === 'decimal' ? 'decimal' : undefined}
+              list={field.suggest && !readOnly ? listId : undefined}
+              autoComplete={field.suggest ? 'off' : undefined}
+              onChange={(e) => change(e.target.value)}
+            />
+            {field.suggest && !readOnly && <Suggestions id={listId} column={field.suggest} value={value} />}
+          </>
         );
     }
   };
@@ -635,7 +654,7 @@ export const ProductFields = ({ values, initialValues, errors, options, editable
           releaseId={releaseId}
           current={values}
           readOnly={!editable}
-          onApply={(imported) => Object.entries(imported).forEach(([key, value]) => onChange(key, value))}
+          onApply={(imported) => Object.entries(imported).forEach(([key, value]) => update(key, value))}
           onClose={() => setDiscogsOpen(false)}
         />
       )}

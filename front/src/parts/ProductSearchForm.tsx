@@ -3,6 +3,7 @@ import DatePicker from 'react-datepicker';
 import 'react-datepicker/dist/react-datepicker.css';
 import styled from 'styled-components';
 import { FilterOptions } from '../types/product';
+import { SuggestColumn, Suggestions } from './Suggestions';
 import { Button, FieldLabel, Input, PrimaryButton, Select } from './ui';
 
 export type SearchValues = { [key: string]: string };
@@ -176,15 +177,23 @@ export const ProductSearchForm = ({ values, options, onSearch, onClear }: Props)
     </FieldRow>
   );
 
-  const textField = (key: string) =>
-    layout(
+  // artist・label は打った文字に合う実データの値を候補に出す（クライアント依頼「入力履歴があるものは予測で出るように」）
+  const textField = (key: string) => {
+    const suggest = key === 'artist' || key === 'label' ? (key as SuggestColumn) : null;
+    return layout(
       key,
-      <Input
-        id={`search-${key}`}
-        value={draft[key] || ''}
-        onChange={(e) => set(key, e.target.value)}
-      />,
+      <>
+        <Input
+          id={`search-${key}`}
+          value={draft[key] || ''}
+          list={suggest ? `search-${key}-choices` : undefined}
+          autoComplete={suggest ? 'off' : undefined}
+          onChange={(e) => set(key, e.target.value)}
+        />
+        {suggest && <Suggestions id={`search-${key}-choices`} column={suggest} value={draft[key] || ''} />}
+      </>,
     );
+  };
 
   const selectField = (key: keyof FilterOptions) =>
     layout(

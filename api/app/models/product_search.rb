@@ -129,6 +129,29 @@ class ProductSearch
     @params[:order] == 'asc' ? :asc : :desc
   end
 
+  # 入力候補（クライアント依頼「手動で入力する際、入力履歴があるものは予測で出るように」）。
+  # 種類が多い（artist 約5,700・label 約1,600）ので全件は渡さず、打った文字に合うものを使われた回数の多い順に返す。
+  # 前方一致を先に、足りなければ部分一致で埋める
+  SUGGEST_COLUMNS = %w[artist label].freeze
+  SUGGEST_LIMIT = 20
+
+  def self.suggestions(column, query)
+    return [] unless SUGGEST_COLUMNS.include?(column)
+
+    q = ActiveRecord::Base.sanitize_sql_like(query.to_s.strip)
+    return [] if q.empty?
+
+    table = Product.arel_table
+    top = lambda do |pattern, exclude|
+      Product.where(table[column].matches(pattern)).where.not(column => exclude)
+             .group(column).order(Arel.sql('COUNT(*) DESC'), column).limit(SUGGEST_LIMIT).pluck(column)
+    end
+    prefix = top.call("#{q}%", [nil, ''])
+    return prefix if prefix.size >= SUGGEST_LIMIT
+
+    prefix + top.call("%#{q}%", [nil, ''] + prefix).first(SUGGEST_LIMIT - prefix.size)
+  end
+
   private
 
   def ordered

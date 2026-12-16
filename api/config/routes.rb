@@ -12,6 +12,7 @@ Rails.application.routes.draw do
     resources :products, only: %i[index show update], param: :sku do
       collection do
         get :filter_options
+        get :suggestions
       end
       member do
         patch :inventory

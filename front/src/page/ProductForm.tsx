@@ -142,8 +142,6 @@ const NOT_YET = [
 // クライアントから依頼があり、作り方を検討中のこと（2026-11 の依頼ドキュメント）。決まったら NOT_YET に移す
 const UNDER_CONSIDERATION = [
   'details 欄：新しい列「details」を追加し、各テンプレートの指定の場所に表示する',
-  'weight：format を変えたときに、format に合わせた重さを自動で入れる',
-  '入力候補：artist・label なども、過去の入力から候補を出す（今は country・format・sold_site・sales_status のみ）',
 ];
 // 保存ボタンは長いフォームのどこからでも押せるよう、画面下に固定する
 const ActionBar = styled.div`
