@@ -23,7 +23,8 @@ const COLUMNS: Column[] = [
   { key: 'number', label: 'number', maxWidth: '120px' },
   { key: 'genre', label: 'genre', maxWidth: '130px' },
   { key: 'format', label: 'format', maxWidth: '110px' },
-  { key: 'item_condition', label: 'item_condition', maxWidth: '110px' },
+  // 値は New / Used だけなので、見出しを2行にして列を細くする（2026-12-22）
+  { key: 'item_condition', label: 'item_\ncondition', maxWidth: '110px' },
   { key: 'price_jpy', label: 'price_jpy', align: 'right', maxWidth: '90px' },
   { key: 'price_usd', label: 'price_usd', align: 'right', maxWidth: '90px' },
   { key: 'registration_date', label: 'registration_date', maxWidth: '130px' },
@@ -66,7 +67,8 @@ const Th = styled.th<{ $align?: string }>`
   color: #555;
   cursor: pointer;
   user-select: none;
-  white-space: nowrap;
+  /* 見出しは折り返さない。label に改行を入れた列だけ、そこで2行にする */
+  white-space: pre;
   &:hover {
     background-color: #ebebeb;
   }
