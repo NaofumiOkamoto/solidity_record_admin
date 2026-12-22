@@ -1,7 +1,7 @@
 import { Fragment, ReactNode, useState } from 'react';
 import styled from 'styled-components';
 import { DescriptionPicker } from './DescriptionPicker';
-import { DiscogsImport } from './DiscogsImport';
+import { DISCOGS_KEYS, DiscogsPreview, discogsErrorMessage, fetchDiscogsRelease } from './DiscogsImport';
 import { GenrePicker } from './GenrePicker';
 import { Help, Tip } from './MasterTable';
 import { SuggestColumn, Suggestions } from './Suggestions';
@@ -27,6 +27,8 @@ export type FormErrors = { [key: string]: string[] };
 type Kind =
   | 'text'
   | 'integer'
+  // 0 以上の整数。右端の ▲▼ で1ずつ増減できる（type="number"）
+  | 'count'
   | 'decimal'
   | 'textarea'
   | 'link'
@@ -44,6 +46,8 @@ export type Field = {
   choices?: keyof FilterOptions | readonly string[];
   // 固定の候補の後ろに足す、実データの値を引く列名。固定の候補に無い値だけ足す
   moreChoices?: (keyof FilterOptions)[];
+  // moreChoices の並べ方（省略時は文字の順）
+  sortMore?: (a: string, b: string) => number;
   // 編集可能な画面でも入力させない
   readOnly?: boolean;
   // 入力欄の下に出す説明（編集できるときだけ）
@@ -78,6 +82,10 @@ const compareGrades = (a: string, b: string) => {
 };
 const ITEM_CONDITIONS = ['New', 'Used'] as const;
 
+// format の正しい書き方（weight の自動入力・Discogs の変換と同じ）。実データには「2LP」「10inch」のような
+// 書き方違いもあるので、プルダウンではこれを先に並べ、後ろに実データの他の値を足す（2026-12-22）
+const FORMATS = ['7 inch', '10 inch', '12 inch', 'LP', 'Gatefold LP', '2 LP', '3 LP', 'Laserdisc'] as const;
+
 type Section = {
   title: string;
   // 呼び出し側から、このパネルの直後に差し込むものを渡せるようにする目印（Props の afterStatus）
@@ -106,7 +114,6 @@ const COLUMNS: Section[][] = [
         { key: 'country', kind: 'combo', choices: 'country', help: DISCOGS_FIELD_HELP.country },
         { key: 'number', help: DISCOGS_FIELD_HELP.number },
         { key: 'release_year', kind: 'integer', help: DISCOGS_FIELD_HELP.release_year },
-        { key: 'format', kind: 'combo', choices: 'format', help: DISCOGS_FIELD_HELP.format },
       ],
     },
     {
@@ -117,6 +124,8 @@ const COLUMNS: Section[][] = [
         { key: 'SKU', readOnly: true },
         { key: 'genre', kind: 'genre' },
         { key: 'item_condition', kind: 'select', choices: ITEM_CONDITIONS },
+        // Discogs 読込では入れず、プルダウンで選ぶ（クライアント依頼・2026-12-22）。選ぶと weight も入る
+        { key: 'format', kind: 'select', choices: FORMATS, moreChoices: ['format'] },
       ],
     },
   ],
@@ -125,8 +134,8 @@ const COLUMNS: Section[][] = [
       title: 'コンディション・メディア',
       fields: [
         // 固定の10段階の後ろに、実データにある中間の値（VG_VG+ など。2026-11 時点で全体の3割）を足す
-        { key: 'record_grading', kind: 'combo', choices: GRADES, moreChoices: GRADE_COLUMNS },
-        { key: 'cover_grading', kind: 'combo', choices: GRADES, moreChoices: GRADE_COLUMNS },
+        { key: 'record_grading', kind: 'combo', choices: GRADES, moreChoices: GRADE_COLUMNS, sortMore: compareGrades },
+        { key: 'cover_grading', kind: 'combo', choices: GRADES, moreChoices: GRADE_COLUMNS, sortMore: compareGrades },
         { key: 'record_description_jp', kind: 'textarea', templates: 'record' },
         { key: 'record_description_en', kind: 'textarea' },
         { key: 'cover_description_jp', kind: 'textarea', templates: 'cover' },
@@ -146,7 +155,7 @@ const COLUMNS: Section[][] = [
         { key: 'price_jpy', kind: 'integer' },
         { key: 'price_usd', kind: 'decimal' },
         { key: 'cost_price' },
-        { key: 'quantity', kind: 'integer' },
+        { key: 'quantity', kind: 'count' },
         { key: 'registration_date', kind: 'date' },
         { key: 'sold_date', kind: 'date', hint: '入力すると sales_status を Sold Out、quantity を 0 にします' },
         // yahoo_auction_2 のような連番付きの値があるので、候補に無い値も入れられるようにする
@@ -261,6 +270,12 @@ const ReleaseLinks = styled.div`
 const LoadButton = styled(Button)`
   flex-shrink: 0;
   padding: 6px 14px;
+`;
+// 読込の結果（どの盤から取ったか・失敗の理由）
+const LoadMessage = styled.p<{ $error?: boolean }>`
+  margin: 4px 0 0;
+  font-size: 12px;
+  color: ${(p) => (p.$error ? '#c0392b' : '#555')};
 `;
 const OpenLink = styled.a`
   flex-shrink: 0;
@@ -387,7 +402,10 @@ type Props = {
 export const ProductFields = ({ values, initialValues, errors, options, editable, onChange, afterStatus }: Props) => {
   const genres = options?.genres || [];
   const [genrePickerOpen, setGenrePickerOpen] = useState(false);
+  // 閲覧のみの画面で Discogs の値を見せるモーダル
   const [discogsOpen, setDiscogsOpen] = useState(false);
+  const [discogsLoading, setDiscogsLoading] = useState(false);
+  const [discogsResult, setDiscogsResult] = useState<{ error: string } | { release: { title: string } } | null>(null);
   // Discogs 読込で取り込んだ値（項目 → 値）。取り込んだ項目を強調し続けるために使う（数秒で消すと、目を離した間に
   // どれを取り込んだか分からなくなるため。2026-12-16）
   const [imported, setImported] = useState<FormValues>({});
@@ -405,6 +423,37 @@ export const ProductFields = ({ values, initialValues, errors, options, editable
   };
   const [templateTarget, setTemplateTarget] = useState<DescriptionTarget | null>(null);
 
+  // 「読込」。確認なしで「Discogs から取得」の全項目を Discogs の値にする（Discogs に無い項目は空にする）。
+  // 当初は差分を見せて項目ごとに選ばせていたが、クライアント依頼で変更（2026-12-22）
+  const loadDiscogs = () => {
+    if (!editable) {
+      setDiscogsOpen(true);
+      return;
+    }
+    setDiscogsLoading(true);
+    setDiscogsResult(null);
+    fetchDiscogsRelease(releaseId)
+      .then(({ values: next, release }) => {
+        Object.entries(next).forEach(([key, value]) => update(key, value));
+        setImported(next);
+        setDiscogsResult({ release });
+      })
+      .catch((e) => {
+        console.log('e', e);
+        setDiscogsResult({ error: discogsErrorMessage(e) });
+      })
+      .finally(() => setDiscogsLoading(false));
+  };
+
+  // 「クリア」。discogs_release_id だけ残して「Discogs から取得」の項目を空にする。
+  // React で書き換えた値はブラウザの command + Z では戻らないため、ID を残してもう一度「読込」で戻せるようにする
+  const clearDiscogs = () => {
+    DISCOGS_KEYS.forEach((key) => update(key, ''));
+    setImported({});
+    setDiscogsResult(null);
+  };
+  const discogsFilled = DISCOGS_KEYS.some((key) => (values[key] ?? '') !== '');
+
   const valuesOf = (column: keyof FilterOptions): string[] => {
     const list = options?.[column];
     return Array.isArray(list) ? (list as { value?: string }[]).map((item) => item.value || '').filter(Boolean) : [];
@@ -417,7 +466,7 @@ export const ProductFields = ({ values, initialValues, errors, options, editable
     if (!field.moreChoices) return fixed;
     const more = Array.from(new Set(field.moreChoices.flatMap(valuesOf)))
       .filter((value) => !fixed.includes(value))
-      .sort(compareGrades);
+      .sort(field.sortMore);
     return [...fixed, ...more];
   };
 
@@ -567,7 +616,16 @@ export const ProductFields = ({ values, initialValues, errors, options, editable
               value={value}
               readOnly={readOnly}
               $invalid={invalid}
-              inputMode={field.kind === 'integer' ? 'numeric' : field.kind === 'decimal' ? 'decimal' : undefined}
+              type={field.kind === 'count' && !readOnly ? 'number' : 'text'}
+              min={field.kind === 'count' ? 0 : undefined}
+              step={field.kind === 'count' ? 1 : undefined}
+              inputMode={
+                field.kind === 'integer' || field.kind === 'count'
+                  ? 'numeric'
+                  : field.kind === 'decimal'
+                    ? 'decimal'
+                    : undefined
+              }
               list={field.suggest && !readOnly ? listId : undefined}
               autoComplete={field.suggest ? 'off' : undefined}
               onChange={(e) => change(e.target.value)}
@@ -634,13 +692,32 @@ export const ProductFields = ({ values, initialValues, errors, options, editable
                             {/* 閲覧のみでも押せる（Discogs の値を見るだけ）。docs/03 の「Discogs 読込」 */}
                             <LoadButton
                               type="button"
-                              disabled={!validReleaseId}
+                              disabled={!validReleaseId || discogsLoading}
                               title={validReleaseId ? 'Discogs から読み込む' : 'discogs_release_id を入れてください'}
-                              onClick={() => setDiscogsOpen(true)}
+                              onClick={loadDiscogs}
                             >
-                              読込
+                              {discogsLoading ? '読込中…' : '読込'}
                             </LoadButton>
+                            {editable && (
+                              <LoadButton
+                                type="button"
+                                disabled={!discogsFilled || discogsLoading}
+                                title="discogs_release_id 以外の「Discogs から取得」の項目を空にする"
+                                onClick={clearDiscogs}
+                              >
+                                クリア
+                              </LoadButton>
+                            )}
                           </ReleaseIdRow>
+                          {discogsResult &&
+                            ('error' in discogsResult ? (
+                              <LoadMessage $error>{discogsResult.error}</LoadMessage>
+                            ) : (
+                              <LoadMessage>
+                                {/* ページを開くのは下の「Discogs のページ」に任せ、ここはどの盤を読んだかだけ出す */}
+                                読み込みました: {discogsResult.release.title}
+                              </LoadMessage>
+                            ))}
                           {/* 取り込む値の元を確かめられるよう、商品ページと API の JSON へのリンクを出す */}
                           {validReleaseId && (
                             <ReleaseLinks>
@@ -675,18 +752,7 @@ export const ProductFields = ({ values, initialValues, errors, options, editable
           })}
         </Column>
       ))}
-      {discogsOpen && (
-        <DiscogsImport
-          releaseId={releaseId}
-          current={values}
-          readOnly={!editable}
-          onApply={(values) => {
-            Object.entries(values).forEach(([key, value]) => update(key, value));
-            setImported((current) => ({ ...current, ...values }));
-          }}
-          onClose={() => setDiscogsOpen(false)}
-        />
-      )}
+      {discogsOpen && <DiscogsPreview releaseId={releaseId} current={values} onClose={() => setDiscogsOpen(false)} />}
       {templateTarget && (
         <DescriptionPicker
           open

@@ -14,12 +14,12 @@ export const DISCOGS_FIELD_HELP: { [key: string]: string } = {
     '例: Mary Jones (2) / The Concords (6) → Mary Jones / Concords',
   ].join('\n'),
   title: [
-    '7 inch・10 inch・12 inch：A面とB面（AA面）の最初の曲を「A面の曲 / B面の曲」。',
+    'Discogs の形式が 7"・10"・12" の盤：A面とB面（AA面）の最初の曲を「A面の曲 / B面の曲」。',
     '同じ曲の別バージョンは、2つ目の曲名を省きます。',
     '例: Cold Blooded / (Instrumental)、The Payback Part I / Part II',
     '全く同じ曲名なら省きません（Reckless (Edit) / Reckless (Edit)）。',
     'B面が無い盤は、A面の最初の2曲を使います。',
-    'LP 系：Discogs のタイトル。日本盤の「= 日本語訳」は省きます。',
+    'LP など：Discogs のタイトル。日本盤の「= 日本語訳」は省きます。',
   ].join('\n'),
   label: [
     'Discogs の1つ目のレーベル。',
@@ -29,9 +29,4 @@ export const DISCOGS_FIELD_HELP: { [key: string]: string } = {
   country: 'Discogs の国をそのまま入れます。',
   number: ['Discogs の1つ目のレーベルの品番（Cat#）。先頭がレーベル名なら省きます。', '例: RCA-6274 → 6274'].join('\n'),
   release_year: 'Discogs の発売年。不明（0）なら空にします。',
-  format: [
-    'Discogs の形式から判断します。',
-    '7" → 7 inch、10" → 10 inch、12" → 12 inch、LP → LP、Gatefold → Gatefold LP、2 x Vinyl → 2 LP、3 x Vinyl → 3 LP、Laserdisc → Laserdisc。',
-    '判断できなければ空にします。',
-  ].join('\n'),
 };
