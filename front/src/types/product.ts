@@ -121,6 +121,7 @@ export type ProductDetail = {
   record_description_en: string | null;
   cover_description_jp: string | null;
   cover_description_en: string | null;
+  details: string | null;
   mp3_A: string | null;
   mp3_B: string | null;
   weight: number | null;
@@ -154,4 +155,23 @@ export type ProductDetailResponse = {
   // product.genre に含まれる id のうち、マスタにあるもの
   genres: GenreOption[];
   same_release: SameReleaseItem[];
+};
+
+// 商品登録の9つのボタン（GET /api/products/kinds。API の ProductKind）
+export type ProductKind = {
+  key: string;
+  label: string;
+  item_condition: string;
+  format: string;
+  // SKU の範囲。1つ目を使い切ったら2つ目
+  ranges: [number, number][];
+  // 次の SKU の提案（範囲の中で中身の入った SKU の最大 +1）。範囲を使い切っていれば null
+  next_sku: number | null;
+};
+
+export type SkuStatus = {
+  sku: number;
+  // free: 無い / placeholder: SKU だけ振ってある空の行 / used: 中身の入った商品がある
+  status: 'free' | 'placeholder' | 'used';
+  product: { artist: string | null; title: string | null } | null;
 };

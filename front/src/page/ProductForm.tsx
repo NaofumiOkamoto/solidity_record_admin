@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useState } from 'react';
-import { Link, useLocation, useParams } from 'react-router-dom';
+import { Link, useLocation, useNavigate, useParams } from 'react-router-dom';
 import ReactLoading from 'react-loading';
 import styled from 'styled-components';
 import { Layout } from '../parts/Layout';
@@ -13,20 +13,18 @@ import {
   toFormValues,
 } from '../parts/ProductFields';
 import { SameReleaseList } from '../parts/SameReleaseList';
+import { SkuChange } from '../parts/SkuChange';
 import { Button, PrimaryButton } from '../parts/ui';
 import { api } from '../lib/api';
-import { PRODUCT_EDITABLE } from '../lib/edit';
+import { useProductSave } from '../lib/settings';
 import { formatArtist, FromListState } from '../lib/format';
 import { FilterOptions, ProductDetailResponse, SameReleaseItem } from '../types/product';
 
 // 商品の詳細兼編集画面（docs/03-product-detail.md）。詳細と編集を別画面にせず、ここ1つで扱う。
 //
-// **保存 API は入力チェックだけ行い、まだ保存しない**（PATCH /api/products/:sku が persisted: false を返す）。
-// CSV 出力のたびにスプレッドシートの値で products が上書きされるため、保存先が決まるまでは書き込まない。
-//
-// 本番で「保存できた」と誤解されないよう、編集は環境変数 REACT_APP_PRODUCT_EDIT=true のときだけ有効にする
-// （lib/edit.ts）。未設定なら従来どおり閲覧のみ。
-const EDITABLE = PRODUCT_EDITABLE;
+// 編集はいつでもできる。**DB に保存するかは API の設定（api/.env の PRODUCT_SAVE=true）で決まる**
+// （PATCH /api/products/:sku が persisted を返す）。保存しない設定のときは入力チェックだけで、その旨を注意書きに出す。
+// 2026-12-22 までは REACT_APP_PRODUCT_EDIT=true のときだけ編集できる形だった
 
 const BackLink = styled(Link)`
   flex-shrink: 0;
@@ -69,6 +67,48 @@ const Name = styled.p`
   font-size: 16px;
   color: #333;
 `;
+const Registered = styled.div`
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  margin: 0 0 16px;
+  padding: 12px 16px;
+  border-left: solid 4px #2e8b57;
+  border-radius: 4px;
+  background-color: #e3f4e8;
+  font-size: 15px;
+  font-weight: bold;
+  color: #1e6b3a;
+`;
+const RegisteredIcon = styled.span`
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 26px;
+  height: 26px;
+  border-radius: 50%;
+  background-color: #2e8b57;
+  color: #fff;
+  font-size: 15px;
+`;
+// 基本情報の SKU の欄の右に置く（2026-12-23）
+const SkuChangeButton = styled.button`
+  flex-shrink: 0;
+  padding: 6px 12px;
+  border: solid 1px #c9d6ea;
+  border-radius: 4px;
+  background-color: #fff;
+  font-size: 12px;
+  color: #3b5d8f;
+  cursor: pointer;
+  &:hover:not(:disabled) {
+    background-color: #f3f7fd;
+  }
+  &:disabled {
+    cursor: not-allowed;
+    opacity: 0.5;
+  }
+`;
 const Notice = styled.div`
   display: flex;
   align-items: center;
@@ -88,6 +128,7 @@ const Notice = styled.div`
 // マウスを乗せるか、Tab でフォーカスすると開く
 const TipWrap = styled.span`
   position: relative;
+  margin-left: auto;
   &:hover > div,
   &:focus-within > div {
     display: block;
@@ -106,7 +147,7 @@ const Tip = styled.div`
   display: none;
   position: absolute;
   top: 100%;
-  left: 0;
+  right: 0;
   z-index: 3;
   width: min(520px, calc(100vw - 48px));
   margin-top: 6px;
@@ -131,17 +172,16 @@ const Tip = styled.div`
 `;
 
 // 注意書きのツールチップに出す、まだできていないこと。実装したらここから消す。
-// 先頭の「保存」だけは、編集できるか（EDITABLE）で文を変える
-const NOT_YET = [
-  EDITABLE
-    ? '保存：「保存」を押しても入力内容のチェックだけで、DB にもスプレッドシートにも書き込みません'
-    : '編集・保存：この画面ではまだ編集できません（保存先が決まっていないため）',
-  'SKU の変更：今後「SKU を変更」ボタンを別に設ける予定です。SKU は画像・試聴音源のファイル名や Shopify の Handle に使われているため、押すと影響を表示して確認を取り、変更先の SKU が重複していないかを確かめてから変えます',
+// 保存しない設定のときは先頭に「保存」を足す
+const SAVE_NOT_YET =
+  '保存：「保存」「SKU を変更」を押しても入力内容のチェックだけで、DB にもスプレッドシートにも書き込みません';
+const NOT_YET: string[] = [
+  'レーベルのマスタ：Shopify の Tags に付けるレーベルの一覧は、まだスプレッドシート（label タブ）で管理しています。今後、ジャンルと同じく管理画面の「マスタ」で編集できるようにします',
 ];
 
 // クライアントから依頼があり、作り方を検討中のこと（2026-11 の依頼ドキュメント）。決まったら NOT_YET に移す
 const UNDER_CONSIDERATION = [
-  'details 欄：新しい列「details」を追加し、各テンプレートの指定の場所に表示する',
+  'details 欄の出品文への表示：入力と保存はできますが、各出品先の文のどこに出すかを確認中のため、まだ CSV には出ません',
 ];
 // 保存ボタンは長いフォームのどこからでも押せるよう、画面下に固定する
 const ActionBar = styled.div`
@@ -181,6 +221,12 @@ export const ProductForm = () => {
   const location = useLocation();
   // 一覧から来たときは、検索条件ごと一覧に戻す。URL 直打ちなどで無ければ一覧の初期表示へ
   const from = (location.state as FromListState)?.from;
+  // 商品登録（04）の「登録」から来たとき・SKU を変えたとき。できたことを上に出す（2026-12-23）
+  const arrival = location.state as { registered?: boolean; skuChangedFrom?: string } | null;
+  const registered = !!arrival?.registered;
+  const skuChangedFrom = arrival?.skuChangedFrom;
+  const navigate = useNavigate();
+  const [skuChangeOpen, setSkuChangeOpen] = useState(false);
   const backTo = from || '/products';
 
   const [initialValues, setInitialValues] = useState<FormValues | null>(null);
@@ -193,6 +239,8 @@ export const ProductForm = () => {
   const [loadError, setLoadError] = useState('');
   const [submitting, setSubmitting] = useState(false);
   const [flash, setFlash] = useState<Flash>(null);
+  const saveEnabled = useProductSave();
+  const notYet = saveEnabled ? NOT_YET : [SAVE_NOT_YET, ...NOT_YET];
 
   // プルダウンの選択肢とジャンルマスタ。一覧の検索フォームと同じものを使う
   useEffect(() => {
@@ -318,6 +366,30 @@ export const ProductForm = () => {
             </Name>
           </>
         )}
+        {/* まだできていないこと・検討中のことは、見出しの行の右端に置く（2026-12-23） */}
+        {!isLoading && initialValues && (
+          <TipWrap>
+            <TipTrigger type="button">未対応・検討中の機能</TipTrigger>
+            <Tip role="tooltip">
+              {notYet.length > 0 && (
+                <>
+                  <p>まだできていないこと</p>
+                  <ul>
+                    {notYet.map((item) => (
+                      <li key={item}>{item}</li>
+                    ))}
+                  </ul>
+                </>
+              )}
+              <p>検討中のこと</p>
+              <ul>
+                {UNDER_CONSIDERATION.map((item) => (
+                  <li key={item}>{item}</li>
+                ))}
+              </ul>
+            </Tip>
+          </TipWrap>
+        )}
       </Heading>
 
       {isLoading && (
@@ -331,37 +403,39 @@ export const ProductForm = () => {
 
       {!isLoading && initialValues && (
         <>
-          <Notice>
-            <p>
-              {EDITABLE ? '編集の確認用です。' : '現在は閲覧のみです。'}
-              商品の修正はこれまでどおりスプレッドシートで行ってください。
-            </p>
-            <TipWrap>
-              <TipTrigger type="button">未対応・検討中の機能</TipTrigger>
-              <Tip role="tooltip">
-                <p>まだできていないこと</p>
-                <ul>
-                  {NOT_YET.map((item) => (
-                    <li key={item}>{item}</li>
-                  ))}
-                </ul>
-                <p>検討中のこと</p>
-                <ul>
-                  {UNDER_CONSIDERATION.map((item) => (
-                    <li key={item}>{item}</li>
-                  ))}
-                </ul>
-              </Tip>
-            </TipWrap>
-          </Notice>
+          {(registered || skuChangedFrom) && (
+            <Registered role="status">
+              <RegisteredIcon aria-hidden>✓</RegisteredIcon>
+              {registered
+                ? `SKU ${sku} を登録しました。このまま修正もできます。`
+                : `SKU を ${skuChangedFrom} から ${sku} に変えました。画像・音源のファイル名と Shopify の元の商品も直してください。`}
+            </Registered>
+          )}
+          {!saveEnabled && (
+            <Notice>
+              <p>編集の確認用です（保存されません）。商品の修正はこれまでどおりスプレッドシートで行ってください。</p>
+            </Notice>
+          )}
 
           <ProductFields
             values={values}
             initialValues={initialValues}
             errors={errors}
             options={options}
-            editable={EDITABLE}
+            editable
             onChange={handleChange}
+            fieldActions={{
+              SKU: (
+                <SkuChangeButton
+                  type="button"
+                  onClick={() => setSkuChangeOpen(true)}
+                  disabled={isDirty}
+                  title={isDirty ? '先に変更を保存するか、元に戻してください' : undefined}
+                >
+                  SKU を変更
+                </SkuChangeButton>
+              ),
+            }}
             afterStatus={
               hasReleaseId && (
                 <Panel>
@@ -372,23 +446,34 @@ export const ProductForm = () => {
             }
           />
 
-
-          {EDITABLE && (
-            <ActionBar>
-              {flash ? (
-                <Status $type={flash.type}>{flash.message}</Status>
-              ) : (
-                <Status $type="info">{isDirty ? `${changedKeys.length}項目を変更中` : '変更はありません'}</Status>
-              )}
-              <Button type="button" onClick={handleReset} disabled={!isDirty || submitting}>
-                元に戻す
-              </Button>
-              <PrimaryButton type="button" onClick={handleSave} disabled={!isDirty || submitting}>
-                {submitting ? '確認中…' : '保存'}
-              </PrimaryButton>
-            </ActionBar>
-          )}
+          <ActionBar>
+            {flash ? (
+              <Status $type={flash.type}>{flash.message}</Status>
+            ) : (
+              <Status $type="info">{isDirty ? `${changedKeys.length}項目を変更中` : '変更はありません'}</Status>
+            )}
+            <Button type="button" onClick={handleReset} disabled={!isDirty || submitting}>
+              元に戻す
+            </Button>
+            <PrimaryButton type="button" onClick={handleSave} disabled={!isDirty || submitting}>
+              {submitting ? (saveEnabled ? '保存中…' : '確認中…') : '保存'}
+            </PrimaryButton>
+          </ActionBar>
         </>
+      )}
+      {skuChangeOpen && (
+        <SkuChange
+          sku={sku}
+          onClose={() => setSkuChangeOpen(false)}
+          onChanged={(newSku) => {
+            setSkuChangeOpen(false);
+            // 前の SKU の URL は無くなるので、履歴は差し替える
+            navigate(`/products/${encodeURIComponent(newSku)}`, {
+              replace: true,
+              state: { from, skuChangedFrom: sku },
+            });
+          }}
+        />
       )}
     </Layout>
   );

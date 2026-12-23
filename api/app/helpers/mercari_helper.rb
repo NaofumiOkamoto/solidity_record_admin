@@ -149,7 +149,7 @@ module MercariHelper
                'LP'
              end
 
-    base = "#{value['artist'].gsub('_', ', ')} #{value['title']} #{value['label']} " \
+    base = "#{value['artist'].to_s.gsub('_', ', ')} #{value['title']} #{value['label']} " \
            "#{value['country']} #{value['number']} #{value['SKU']}"
 
     genre_id, = value['genre'].to_s.split('_')
@@ -264,7 +264,7 @@ module MercariHelper
     LISTENING
 
     description = <<~PRODUCT
-      #{low_price_note if low_price?(value)}●Artist: #{value['artist'].gsub('_', ', ')}
+      #{low_price_note if low_price?(value)}●Artist: #{value['artist'].to_s.gsub('_', ', ')}
 
       ●Title: #{value['title']}
 

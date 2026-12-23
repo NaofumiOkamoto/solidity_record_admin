@@ -5,6 +5,7 @@ import { GenreList } from './page/GenreList';
 import { Layout } from './parts/Layout';
 import { ProductForm } from './page/ProductForm';
 import { ProductList } from './page/ProductList';
+import { ProductNew } from './page/ProductNew';
 import { Top } from './page/Top';
 
 export const App = () => {
@@ -13,6 +14,7 @@ export const App = () => {
       <Routes>
         <Route path="/" element={<Top />} />
         <Route path="/products" element={<ProductList />} />
+        <Route path="/products/new" element={<ProductNew />} />
         <Route path="/products/:sku" element={<ProductForm />} />
         <Route path="/genres" element={<GenreList />} />
         <Route path="/description-templates" element={<DescriptionTemplateList />} />

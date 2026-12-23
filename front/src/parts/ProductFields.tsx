@@ -50,6 +50,8 @@ export type Field = {
   sortMore?: (a: string, b: string) => number;
   // 編集可能な画面でも入力させない
   readOnly?: boolean;
+  // readOnly でも、商品登録（newProduct）では入力させる（SKU）
+  editableOnNew?: boolean;
   // 入力欄の下に出す説明（編集できるときだけ）
   hint?: string;
   // 項目名の横の「?」に出す説明（ホバーかフォーカスで出る。閲覧のみでも出す）
@@ -121,7 +123,8 @@ const COLUMNS: Section[][] = [
       fields: [
         // SKU は商品画像・試聴音源のファイル名や Shopify の Handle に使われており、変えると影響が大きい。
         // 通常の入力欄では変えさせず、専用の操作を用意する（docs/03「SKU の変更」。未実装）
-        { key: 'SKU', readOnly: true },
+        // 商品登録（04）では入力する（ボタンごとの次の番号を最初から入れておき、手で直せる）
+        { key: 'SKU', readOnly: true, editableOnNew: true },
         { key: 'genre', kind: 'genre' },
         { key: 'item_condition', kind: 'select', choices: ITEM_CONDITIONS },
         // Discogs 読込では入れず、プルダウンで選ぶ（クライアント依頼・2026-12-22）。選ぶと weight も入る
@@ -162,6 +165,12 @@ const COLUMNS: Section[][] = [
         { key: 'sold_site', kind: 'combo', choices: 'sold_site' },
         { key: 'sales_status', kind: 'combo', choices: 'sales_status' },
       ],
+    },
+    {
+      // 補足の文（クライアント依頼「新たな列 details」。DB にだけある列）。出品文のどこに出すかは確認中（2026-12-23）。
+      // 価格・在庫・ステータスの下に別の枠で置く（2026-12-23）
+      title: 'details',
+      fields: [{ key: 'details', kind: 'textarea', hint: '出品文のどこに出すかを確認中のため、まだ CSV には出ません' }],
     },
     {
       // 編集できるようになってもフォームでは触らせない項目。
@@ -247,6 +256,10 @@ const InlineRow = styled.div`
   display: flex;
   align-items: center;
   gap: 8px;
+`;
+const ControlGrow = styled.div`
+  flex: 1;
+  min-width: 0;
 `;
 const ReleaseIdRow = styled.div`
   display: flex;
@@ -397,9 +410,26 @@ type Props = {
   // 「価格・在庫・ステータス」の直後（3列目の sales_status の下）に出すもの。
   // 詳細では「同じ discogs_release_id の商品」を置く（クライアント依頼・2026-11。開いたらスクロールせずに見えるように）
   afterStatus?: ReactNode;
+  // 商品登録（04）の画面か。SKU を入力できるようにする
+  newProduct?: boolean;
+  // 項目の下に出す、画面側からのお知らせ（商品登録の SKU の重複など）
+  fieldNotes?: { [key: string]: ReactNode };
+  // 入力欄の右に置くボタンなど（03 の SKU の「SKU を変更」）
+  fieldActions?: { [key: string]: ReactNode };
 };
 
-export const ProductFields = ({ values, initialValues, errors, options, editable, onChange, afterStatus }: Props) => {
+export const ProductFields = ({
+  values,
+  initialValues,
+  errors,
+  options,
+  editable,
+  onChange,
+  afterStatus,
+  newProduct = false,
+  fieldNotes = {},
+  fieldActions = {},
+}: Props) => {
   const genres = options?.genres || [];
   const [genrePickerOpen, setGenrePickerOpen] = useState(false);
   // 閲覧のみの画面で Discogs の値を見せるモーダル
@@ -516,7 +546,7 @@ export const ProductFields = ({ values, initialValues, errors, options, editable
   const renderControl = (field: Field) => {
     const id = `product-${field.key}`;
     const value = values[field.key] ?? '';
-    const readOnly = !editable || !!field.readOnly;
+    const readOnly = !editable || (!!field.readOnly && !(newProduct && field.editableOnNew));
     const invalid = !!errors[field.key];
     const change = (next: string) => {
       update(field.key, next);
@@ -651,7 +681,14 @@ export const ProductFields = ({ values, initialValues, errors, options, editable
         {editable && (values[field.key] ?? '') !== (initialValues[field.key] ?? '') && <Changed>変更あり</Changed>}
         {editable && isImported(field.key) && <ImportedTag>Discogs から</ImportedTag>}
       </FieldLabel>
-      {renderControl(field)}
+      {fieldActions[field.key] ? (
+        <InlineRow>
+          <ControlGrow>{renderControl(field)}</ControlGrow>
+          {fieldActions[field.key]}
+        </InlineRow>
+      ) : (
+        renderControl(field)
+      )}
       {/* 閲覧のみの画面（本番）でも、操作のイメージを見てもらえるよう開けるようにする。反映はできない */}
       {field.templates && (
         <TemplateButton type="button" onClick={() => setTemplateTarget(field.templates || null)}>
@@ -659,6 +696,7 @@ export const ProductFields = ({ values, initialValues, errors, options, editable
         </TemplateButton>
       )}
       {editable && field.hint && <Hint>{field.hint}</Hint>}
+      {fieldNotes[field.key]}
       {errors[field.key]?.map((message) => (
         <ErrorText key={message}>
           {field.key}

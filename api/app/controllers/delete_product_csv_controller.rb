@@ -2,6 +2,11 @@ class DeleteProductCsvController < ApplicationController
   require 'csv'
   require 'fileutils'
 
+  # 以前は取込の前に ActionController::BadRequest を投げていた。同じく 400 で返す
+  rescue_from Product::SheetHeaderError do |e|
+    render plain: e.message, status: :bad_request
+  end
+
   def index
     render :json => {id: 1}
   end
@@ -9,11 +14,8 @@ class DeleteProductCsvController < ApplicationController
   def new
     Rails.logger.level = 1
 
-    # 本番シート
+    # 商品シートの取込（Product.import_from_sheet!）は、DB が正本の設定（PRODUCT_SAVE=true）なら省く
     Rails.logger.info('スプレットシート取得開始')
-    result = GoogleApi::Spreadsheets.new.get_values(ENV['PRODUCT_SHEET'], ["products!A:AR"])
-    # テストシート
-    # result = GoogleApi::Spreadsheets.new.get_values(ENV['PRODUCT_TEST_SHEET'], ["products_test!A:AR"])
     label = GoogleApi::Spreadsheets.new.get_values(ENV['LABEL_SHEET'], ["label!A:B"])
     Rails.logger.info('スプシ取得完了')
 
@@ -27,12 +29,8 @@ class DeleteProductCsvController < ApplicationController
       label_map[l[0]] = { label: l[0], tag: l[1] }
     end
 
-    if result.values[0] != Product::SP_HEADER
-      raise ActionController::BadRequest.new("スプレットシートのヘッダーが正しくありません")
-    end
-
-    # productテーブルに一旦保存する
-    Product.new.spreadsheets_to_db_save(result.values)
+    # productテーブルに一旦保存する（DB が正本の設定なら省く）
+    Product.import_from_sheet!
     sold_products = Product.new.delete_csv_filter(params)
     Rails.logger.info('DB情報取得完了')
 

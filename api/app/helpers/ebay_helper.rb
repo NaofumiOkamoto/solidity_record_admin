@@ -73,7 +73,7 @@ module EbayHelper
 
   def ebay_title(value)
     obi = (value['cover_description_en'].include?('With insert and OB') || value['cover_description_en'].include?('With OBI')) ? ' OBI JAPAN VINYL LP JAZZ' : ' JAPAN VINYL LP JAZZ'
-    "#{value['artist'].gsub('_', ', ')} #{value['title']} #{value['label']} #{value['number']}#{obi}"
+    "#{value['artist'].to_s.gsub('_', ', ')} #{value['title']} #{value['label']} #{value['number']}#{obi}"
   end
 
   private

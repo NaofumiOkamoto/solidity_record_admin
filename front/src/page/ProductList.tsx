@@ -8,7 +8,7 @@ import { ProductSearchForm, SEARCH_KEYS, SearchValues } from '../parts/ProductSe
 import { InventoryPatch } from '../parts/InventoryEditors';
 import { ProductTable } from '../parts/ProductTable';
 import { api } from '../lib/api';
-import { PRODUCT_EDITABLE } from '../lib/edit';
+import { useProductSave } from '../lib/settings';
 import { FilterOptions, Product, ProductListMeta } from '../types/product';
 import { Select } from '../parts/ui';
 
@@ -54,7 +54,7 @@ const ErrorText = styled.p`
   color: #c0392b;
 `;
 
-// 在庫数・sold_site を一覧で変えられるとき（PRODUCT_EDITABLE）に出す注意書き
+// 一覧で在庫数・sold_site を変えられることと、保存されるかの注意書き
 const InventoryNotice = styled.p`
   margin: 0 0 12px;
   padding: 8px 14px;
@@ -65,6 +65,7 @@ const InventoryNotice = styled.p`
 `;
 
 export const ProductList = () => {
+  const saveEnabled = useProductSave();
   // 検索条件・ページ・ソートはすべて URL に持たせる。
   // 戻る／進むが効き、URL をそのまま共有でき、リロードしても条件が消えない。
   const [searchParams, setSearchParams] = useSearchParams();
@@ -201,11 +202,7 @@ export const ProductList = () => {
       <ResultHeader>
         <Count>{rangeText()}</Count>
         <Controls>
-          <PerPageSelect
-            aria-label="表示件数"
-            value={perPage}
-            onChange={(e) => handlePerPage(Number(e.target.value))}
-          >
+          <PerPageSelect aria-label="表示件数" value={perPage} onChange={(e) => handlePerPage(Number(e.target.value))}>
             {PER_PAGE_OPTIONS.map((value) => (
               <option key={value} value={value}>
                 {value}件
@@ -216,12 +213,15 @@ export const ProductList = () => {
         </Controls>
       </ResultHeader>
 
-      {PRODUCT_EDITABLE && (
-        <InventoryNotice>
-          在庫数と sold_site はこの一覧で変えられます（在庫数を 0 にすると sold_date を今日に、sales_status を Sold Out
-          にします）。<strong>変更は DB だけに入り、次の CSV 出力でスプレッドシートの値に戻ります。</strong>
-        </InventoryNotice>
-      )}
+      <InventoryNotice>
+        在庫数と sold_site はこの一覧で変えられます（在庫数を 0 にすると sold_date を今日に、sales_status を Sold Out
+        にします）。
+        <strong>
+          {saveEnabled
+            ? '変更はその場で保存されます。'
+            : '確認用です。変更は保存されず、画面を読み込み直すと元に戻ります。'}
+        </strong>
+      </InventoryNotice>
 
       {error && <ErrorText>{error}</ErrorText>}
 
@@ -238,11 +238,10 @@ export const ProductList = () => {
               sort={sort}
               order={order}
               onSortChange={handleSort}
-              inventory={
-                PRODUCT_EDITABLE
-                  ? { soldSiteChoices: (options?.sold_site || []).map((option) => option.value), onSaved: handleInventorySaved }
-                  : undefined
-              }
+              inventory={{
+                soldSiteChoices: (options?.sold_site || []).map((option) => option.value),
+                onSaved: handleInventorySaved,
+              }}
             />
             {meta && (
               <Footer>

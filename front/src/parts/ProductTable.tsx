@@ -120,7 +120,7 @@ type Props = {
   sort: string;
   order: 'asc' | 'desc';
   onSortChange: (column: string) => void;
-  // 在庫数・sold_site を一覧で変えられるようにする（REACT_APP_PRODUCT_EDIT=true のときだけ）。
+  // 在庫数・sold_site を一覧で変えられるようにする（保存されるかは API の設定 PRODUCT_SAVE による）。
   // 渡さなければ従来どおり文字で出す
   inventory?: {
     soldSiteChoices: string[];

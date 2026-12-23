@@ -27,7 +27,7 @@ class Product < ApplicationRecord
   DETAIL_COLUMNS = %w[
     SKU discogs_release_id artist title label country number release_year genre format item_condition
     record_grading cover_grading record_description_jp record_description_en
-    cover_description_jp cover_description_en mp3_A mp3_B weight img_count
+    cover_description_jp cover_description_en details mp3_A mp3_B weight img_count
     price_jpy price_usd cost_price quantity registration_date sold_date sold_site sales_status
     recoding_date track_list personnel discogs_listing_id
   ].freeze
@@ -39,12 +39,40 @@ class Product < ApplicationRecord
 
   ITEM_CONDITIONS = %w[New Used].freeze
 
+  # DB を商品の正本にするか（api/.env の PRODUCT_SAVE=true）。**これを true にするのが「保存の本番リリース」。**
+  # - true: 管理画面からの変更（03 の編集・04 の登録・02 の在庫数と sold_site）を DB に保存し、
+  #         CSV 出力のときにスプレッドシートから取り込まない（import_from_sheet! が何もしない）。シートは使わなくなる
+  # - それ以外: 管理画面からの変更は入力チェックだけで返し（persisted: false）、CSV 出力のたびにシートの値で
+  #         products を上書きする（従来どおりシートが正本）
+  # 2026-12-22 に DB を正本にすると決めた。切り替える直前に1回 CSV 出力（＝最後の取込）をして、シートの最新を DB に入れておくこと
+  def self.save_enabled?
+    ENV['PRODUCT_SAVE'] == 'true'
+  end
+
+  class SheetHeaderError < StandardError; end
+
+  # CSV 出力の前に、商品シート（PRODUCT_SHEET の products タブ）を products に取り込む。DB が正本なら何もしない
+  def self.import_from_sheet!
+    if save_enabled?
+      Rails.logger.info('DB が正本の設定（PRODUCT_SAVE=true）のため、スプレッドシートの取込を省略')
+      return
+    end
+
+    result = GoogleApi::Spreadsheets.new.get_values(ENV['PRODUCT_SHEET'], ['products!A:AR'])
+    # テストシート
+    # result = GoogleApi::Spreadsheets.new.get_values(ENV['PRODUCT_TEST_SHEET'], ['products_test!A:AR'])
+    raise SheetHeaderError, 'スプレットシートのヘッダーが正しくありません' if result.values[0] != SP_HEADER
+
+    new.spreadsheets_to_db_save(result.values)
+  end
+
   # 入力チェックは管理画面から保存するときだけ効かせる（valid?(:admin_form)）。
   # 既存データには通らない行があり（artist 空1件、release_year が "197" の4件など。2026-10 時点）、
   # 常に効かせると discogs_update_listings_helper の product.update(discogs_listing_id: ...) が
   # それらの商品で黙って失敗するようになるため。スプレッドシート取込は upsert_all なのでもともと通らない。
   with_options on: :admin_form do
-    validates :artist, :title, presence: true
+    # artist は空でもよい（2026-12-23）。依頼「レコード以外の商品など、title と details だけ入力するものがある」ため
+    validates :title, presence: true
     validates :item_condition, inclusion: { in: ITEM_CONDITIONS }
     validates :price_jpy, :weight, :img_count, :quantity,
               numericality: { only_integer: true, greater_than_or_equal_to: 0 }, allow_nil: true
@@ -59,6 +87,7 @@ class Product < ApplicationRecord
               :cover_description_jp, :cover_description_en, :mp3_A, :mp3_B,
               :cost_price, :sold_site, :sales_status,
               length: { maximum: 255 }
+    validates :details, length: { maximum: 2000 }
     validate :dates_must_be_parsable
     validate :genre_ids_must_exist
   end
@@ -79,7 +108,40 @@ class Product < ApplicationRecord
     validates :sold_site, length: { maximum: 255 }
   end
 
-  # attrs は quantity / sold_site のどちらか、または両方
+  # SKU の変更（docs/03-product-detail.md の「SKU の変更」）。SKU は主キーなので update_all で書き換える。
+  # 変更先に SKU だけ振ってある空の行（シートの仮登録行）があれば消してから移る。
+  # 試聴音源の URL が SKU から作った形（audio/{SKU}_01.mp3）なら新しい SKU に合わせる。
+  # 画像のファイル名や Shopify の Handle は変わらない（画面で影響を伝える）。
+  # 保存しない設定（save_enabled? が false）のときは確かめるだけ。戻り値は変更後の SKU か、エラーなら nil
+  def change_sku(new_sku)
+    new_sku = new_sku.to_s.strip
+    errors.clear
+    if !new_sku.match?(/\A[1-9]\d*\z/)
+      errors.add(:SKU, 'は数字で入力してください')
+    elsif new_sku.to_i == self.SKU
+      errors.add(:SKU, 'が今と同じです')
+    elsif ProductKind.filled.exists?(SKU: new_sku.to_i)
+      errors.add(:SKU, 'はすでに使われています')
+    end
+    return nil if errors.any?
+    return new_sku.to_i unless Product.save_enabled?
+
+    old_sku = self.SKU
+    attrs = { SKU: new_sku.to_i }
+    # format は商品の列名と重なるので Kernel#format は使わない
+    { 'mp3_A' => '_01.mp3', 'mp3_B' => '_02.mp3' }.each do |column, suffix|
+      url = self[column].to_s
+      attrs[column] = url.sub(%r{/#{old_sku}#{suffix}\z}, "/#{new_sku}#{suffix}") if url.end_with?("/#{old_sku}#{suffix}")
+    end
+    Product.transaction do
+      Product.where(SKU: new_sku.to_i).delete_all
+      Product.where(SKU: old_sku).update_all(attrs)
+    end
+    new_sku.to_i
+  end
+
+  # attrs は quantity / sold_site のどちらか、または両方。
+  # 保存しない設定（save_enabled? が false）のときは、連動した値を作って入力チェックだけする
   def update_inventory(attrs)
     was = quantity.to_i
     self.sold_site = attrs[:sold_site].presence if attrs.key?(:sold_site)
@@ -95,7 +157,7 @@ class Product < ApplicationRecord
         self.sold_site = nil unless attrs.key?(:sold_site)
       end
     end
-    save(context: :inventory)
+    Product.save_enabled? ? save(context: :inventory) : valid?(:inventory)
   end
 
   # 同じ discogs_release_id の商品として並べる列（99 B-6 で確定）

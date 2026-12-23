@@ -205,7 +205,7 @@ module YahooAuctionHelper
 
     caption = <<~CAPTION
 
-    #{"#{ListingTemplateHelper::LOW_PRICE_NOTE_JP}<br><br>\n\n" if low_price?(value)}●Artist: #{value['artist'].gsub('_', ', ')}<br><br>
+    #{"#{ListingTemplateHelper::LOW_PRICE_NOTE_JP}<br><br>\n\n" if low_price?(value)}●Artist: #{value['artist'].to_s.gsub('_', ', ')}<br><br>
 
     ●Title: #{linked_title(value)}<br><br>
 

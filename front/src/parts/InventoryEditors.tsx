@@ -4,7 +4,9 @@ import { api } from '../lib/api';
 import { Product } from '../types/product';
 
 // 商品一覧で在庫数と sold_site を変える部品（docs/02-product-list.md の「在庫数・sold_site の変更」）。
-// PATCH /api/products/:sku/inventory で **DB だけを書き換える**（次の CSV 出力でスプレッドシートの値に戻る）。
+// PATCH /api/products/:sku/inventory で DB を書き換える（DB が正本の設定。api/.env の PRODUCT_SAVE=true）。
+// それ以外の設定のときは API が連動した値を返すだけで保存しない。
+// その場合も一覧の行は差し替える（画面を読み込み直すと戻る。一覧の注意書きで伝える）
 // 在庫数を 0 にすると sold_date・sales_status も連動して変わるので、API が返した値をそのまま一覧に戻す。
 
 // API が返す列（連動して変わったものも含む）

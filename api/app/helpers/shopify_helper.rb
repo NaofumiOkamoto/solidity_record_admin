@@ -218,7 +218,7 @@ module ShopifyHelper
   end
 
   def shopify_title(value)
-    title = "#{value['artist'].gsub('_', ', ')} - #{value['title']}" 
+    title = "#{value['artist'].to_s.gsub('_', ', ')} - #{value['title']}" 
     new_or_used = value['item_condition'] == 'New' ? 'New' : 'Used'
     if value['format'].start_with?('7 inch')
       title += " (7 inch Record / #{new_or_used})"
@@ -468,7 +468,7 @@ module ShopifyHelper
 
     description = <<~BODY
       <meta charset="utf-8">
-      #{low_price_note if low_price?(value)}<p data-mce-fragment="1"><span data-mce-fragment="1">●Artist: #{value['artist'].gsub('_', ', ')}</span></p>
+      #{low_price_note if low_price?(value)}<p data-mce-fragment="1"><span data-mce-fragment="1">●Artist: #{value['artist'].to_s.gsub('_', ', ')}</span></p>
       #{is_link ? title_in_link : title_not_in_link}#{link_message if is_link}<p data-mce-fragment="1"><span data-mce-fragment="1">●Label: #{value['label']}</span></p>
       <p data-mce-fragment="1"><span data-mce-fragment="1">●Country: #{value['country']}</span></p>
       <p data-mce-fragment="1"><span data-mce-fragment="1">●Number: #{value['number']}</span></p>
