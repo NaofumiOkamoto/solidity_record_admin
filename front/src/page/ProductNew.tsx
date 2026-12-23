@@ -30,7 +30,8 @@ const today = () => {
 };
 
 // ボタンを押したときの最初の値。item_condition・format（と連動する weight）はボタンで決まる。
-// quantity 1・sales_status In Stock・registration_date 今日は、新しく登録する商品なら必ずそうなる値なので入れておく
+// quantity 1・sales_status In Stock・registration_date 今日は、新しく登録する商品なら必ずそうなる値なので入れておく。
+// img_count も 1（2026-12-23 依頼。画像は最低1枚あるため）
 const defaultsFor = (kind: ProductKind, sku: string): FormValues => {
   const values: FormValues = Object.fromEntries(EDITABLE_KEYS.map((key) => [key, '']));
   const weight = weightForFormat(kind.format);
@@ -41,6 +42,7 @@ const defaultsFor = (kind: ProductKind, sku: string): FormValues => {
     format: kind.format,
     weight: weight === null ? '' : String(weight),
     quantity: '1',
+    img_count: '1',
     sales_status: 'In Stock',
     registration_date: today(),
     mp3_A: mp3Url(sku, 'mp3_A'),
