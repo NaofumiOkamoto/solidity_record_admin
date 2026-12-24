@@ -1,10 +1,19 @@
 import { Link } from 'react-router-dom';
 import styled from 'styled-components';
+import { api } from '../lib/api';
 import { formatGrading } from '../lib/format';
 import { SameReleaseItem } from '../types/product';
 
 // 同じ discogs_release_id の他の商品（docs/03-product-detail.md、99 B-6 でクライアント確定）。
-// 商品登録・編集（04）でも同じものを置く。
+// 商品登録（04）でも同じものを置く。「読込」を押したときは、入れた discogs_release_id で引き直す（2026-12-24）。
+
+// 同じ discogs_release_id の商品（sku は除く）。GET /api/products/same_release
+export const fetchSameRelease = (releaseId: string, sku?: string) =>
+  api
+    .get<{ same_release: SameReleaseItem[] }>('/api/products/same_release', {
+      params: { discogs_release_id: releaseId, sku: sku || undefined },
+    })
+    .then((res) => res.data.same_release);
 
 const List = styled.ul`
   margin: 0;
@@ -46,9 +55,11 @@ type Props = {
   items: SameReleaseItem[];
   // 遷移先の詳細でも「一覧に戻る」を効かせるため、一覧の URL を引き継ぐ
   from?: string;
+  // 別のタブで開く（商品登録では、入力中の内容を残したまま見られるように）
+  newTab?: boolean;
 };
 
-export const SameReleaseList = ({ items, from }: Props) => (
+export const SameReleaseList = ({ items, from, newTab = false }: Props) => (
   <>
     <Legend>SKU/record_grading/price_jpy/price_usd/quantity</Legend>
     {items.length === 0 ? (
@@ -57,7 +68,12 @@ export const SameReleaseList = ({ items, from }: Props) => (
       <List>
         {items.map((item) => (
           <Item key={item.SKU}>
-            <ItemLink to={`/products/${item.SKU}`} state={{ from }}>
+            <ItemLink
+              to={`/products/${item.SKU}`}
+              state={{ from }}
+              target={newTab ? '_blank' : undefined}
+              rel={newTab ? 'noreferrer' : undefined}
+            >
               {formatItem(item)}
             </ItemLink>
           </Item>

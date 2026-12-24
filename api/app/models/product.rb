@@ -166,12 +166,17 @@ class Product < ApplicationRecord
   # 同じ盤（discogs_release_id が同じ）の他の商品。新しい SKU が先。
   # release_id が空か 0 の商品同士は同じ盤ではないので並べない
   def same_release_products
-    return Product.none if discogs_release_id.blank? || discogs_release_id.zero?
+    Product.same_release(discogs_release_id, except_sku: self.SKU)
+  end
 
-    Product.where(discogs_release_id: discogs_release_id)
-           .where.not(SKU: self.SKU)
-           .order(SKU: :desc)
-           .select(*SAME_RELEASE_COLUMNS)
+  # 同じ盤の商品。商品登録・編集で「読込」を押したとき（まだ保存していない release_id）にも使う
+  def self.same_release(release_id, except_sku: nil)
+    release_id = release_id.to_i
+    return none unless release_id.positive?
+
+    scope = where(discogs_release_id: release_id)
+    scope = scope.where.not(SKU: except_sku) if except_sku.present?
+    scope.order(SKU: :desc).select(*SAME_RELEASE_COLUMNS)
   end
 
   SP_HEADER = [

@@ -15,6 +15,7 @@ Rails.application.routes.draw do
         get :suggestions
         get :kinds
         get :sku_status
+        get :same_release
       end
       member do
         patch :inventory

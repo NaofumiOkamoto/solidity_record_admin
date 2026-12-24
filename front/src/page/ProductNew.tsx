@@ -3,13 +3,14 @@ import { useNavigate } from 'react-router-dom';
 import ReactLoading from 'react-loading';
 import styled, { keyframes } from 'styled-components';
 import { Layout } from '../parts/Layout';
-import { EDITABLE_KEYS, FormErrors, FormValues, ProductFields } from '../parts/ProductFields';
+import { EDITABLE_KEYS, FormErrors, FormValues, Panel, PanelTitle, ProductFields } from '../parts/ProductFields';
+import { fetchSameRelease, SameReleaseList } from '../parts/SameReleaseList';
 import { Button, PrimaryButton } from '../parts/ui';
 import { api } from '../lib/api';
 import { PRODUCT_NEW_ENABLED } from '../lib/edit';
 import { weightForFormat } from '../lib/formatWeight';
 import { useProductSave } from '../lib/settings';
-import { FilterOptions, ProductKind, SkuStatus } from '../types/product';
+import { FilterOptions, ProductKind, SameReleaseItem, SkuStatus } from '../types/product';
 
 // 商品登録（docs/04-product-new.md）。9つのボタンから種類を選び、03 と同じ入力欄で入れる。
 //
@@ -230,6 +231,8 @@ export const ProductNew = () => {
   // 「登録して次の登録へ」で登録した直前の商品。次の入力を始めるまで画面下に出す（登録できたときは緑にする）
   const [lastRegistered, setLastRegistered] = useState<{ message: string; name: string; saved: boolean } | null>(null);
   const navigate = useNavigate();
+  // 「読込」を押したときの、同じ discogs_release_id の商品（2026-12-24）
+  const [sameRelease, setSameRelease] = useState<SameReleaseItem[] | null>(null);
   // 自動で入れた SKU と、その説明。SKU を書き換えたら説明は出さない
   const [autoSku, setAutoSku] = useState<{ sku: string; note: string } | null>(null);
   const saveEnabled = useProductSave();
@@ -287,6 +290,7 @@ export const ProductNew = () => {
     const defaults = defaultsFor(next, nextSku);
     setAutoSku(nextSku ? { sku: nextSku, note: skuNote } : null);
     setLastRegistered(null);
+    setSameRelease(null);
     setKind(next);
     setInitialValues(defaults);
     setValues(defaults);
@@ -461,6 +465,19 @@ export const ProductNew = () => {
         newProduct
         onChange={handleChange}
         fieldNotes={{ SKU: skuNote }}
+        onDiscogsLoaded={(releaseId) =>
+          fetchSameRelease(releaseId)
+            .then(setSameRelease)
+            .catch((e) => console.log('e', e))
+        }
+        afterStatus={
+          sameRelease && (
+            <Panel>
+              <PanelTitle>同じ discogs_release_id の商品（{sameRelease.length}件）</PanelTitle>
+              <SameReleaseList items={sameRelease} newTab />
+            </Panel>
+          )
+        }
       />
 
       <ActionBar $done={!!lastRegistered?.saved}>

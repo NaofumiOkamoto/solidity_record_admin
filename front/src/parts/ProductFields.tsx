@@ -416,6 +416,8 @@ type Props = {
   fieldNotes?: { [key: string]: ReactNode };
   // 入力欄の右に置くボタンなど（03 の SKU の「SKU を変更」）
   fieldActions?: { [key: string]: ReactNode };
+  // Discogs の「読込」ができたとき（同じ discogs_release_id の商品を引き直すため）
+  onDiscogsLoaded?: (releaseId: string) => void;
 };
 
 export const ProductFields = ({
@@ -429,6 +431,7 @@ export const ProductFields = ({
   newProduct = false,
   fieldNotes = {},
   fieldActions = {},
+  onDiscogsLoaded,
 }: Props) => {
   const genres = options?.genres || [];
   const [genrePickerOpen, setGenrePickerOpen] = useState(false);
@@ -467,6 +470,7 @@ export const ProductFields = ({
         Object.entries(next).forEach(([key, value]) => update(key, value));
         setImported(next);
         setDiscogsResult({ release });
+        onDiscogsLoaded?.(releaseId);
       })
       .catch((e) => {
         console.log('e', e);

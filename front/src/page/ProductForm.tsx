@@ -12,7 +12,7 @@ import {
   ProductFields,
   toFormValues,
 } from '../parts/ProductFields';
-import { SameReleaseList } from '../parts/SameReleaseList';
+import { fetchSameRelease, SameReleaseList } from '../parts/SameReleaseList';
 import { SkuChange } from '../parts/SkuChange';
 import { Button, PrimaryButton } from '../parts/ui';
 import { api } from '../lib/api';
@@ -234,6 +234,8 @@ export const ProductForm = () => {
   const [errors, setErrors] = useState<FormErrors>({});
   const [options, setOptions] = useState<FilterOptions | null>(null);
   const [sameRelease, setSameRelease] = useState<SameReleaseItem[]>([]);
+  // 「同じ discogs_release_id の商品」を引いた release_id。開いたときは保存済みの値、「読込」を押したらその値
+  const [sameReleaseId, setSameReleaseId] = useState('');
   const [isLoading, setIsLoading] = useState(true);
   const [notFound, setNotFound] = useState(false);
   const [loadError, setLoadError] = useState('');
@@ -265,6 +267,7 @@ export const ProductForm = () => {
         setInitialValues(loaded);
         setValues(loaded);
         setSameRelease(res.data.same_release);
+        setSameReleaseId(loaded.discogs_release_id);
       })
       .catch((e) => {
         if (aborted) return;
@@ -345,8 +348,15 @@ export const ProductForm = () => {
       .finally(() => setSubmitting(false));
   };
 
-  const releaseId = initialValues?.discogs_release_id;
-  const hasReleaseId = !!releaseId && releaseId !== '0';
+  const hasReleaseId = !!sameReleaseId && sameReleaseId !== '0';
+
+  const handleDiscogsLoaded = (releaseId: string) =>
+    fetchSameRelease(releaseId, sku)
+      .then((items) => {
+        setSameRelease(items);
+        setSameReleaseId(releaseId);
+      })
+      .catch((e) => console.log('e', e));
   const quantity = initialValues?.quantity;
 
   return (
@@ -424,6 +434,7 @@ export const ProductForm = () => {
             options={options}
             editable
             onChange={handleChange}
+            onDiscogsLoaded={handleDiscogsLoaded}
             fieldActions={{
               SKU: (
                 <SkuChangeButton

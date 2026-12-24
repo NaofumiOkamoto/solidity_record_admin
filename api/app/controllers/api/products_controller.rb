@@ -72,6 +72,15 @@ module Api
       render json: { sku: new_sku, persisted: Product.save_enabled? }
     end
 
+    # GET /api/products/same_release?discogs_release_id=...&sku=...
+    # 同じ discogs_release_id の商品（sku は除く）。商品登録・編集で「読込」を押したときに出す（2026-12-24）
+    def same_release
+      render json: {
+        same_release: Product.same_release(params[:discogs_release_id], except_sku: params[:sku].presence&.to_i)
+                             .as_json(only: Product::SAME_RELEASE_COLUMNS),
+      }
+    end
+
     # GET /api/products/kinds
     # 商品登録の9つのボタンと、それぞれの SKU の範囲・次の SKU の提案（ProductKind）
     def kinds
