@@ -16,7 +16,9 @@ module Api
     # These settings can be overridden in specific environments using the files
     # in config/environments, which are processed later.
     #
-    # config.time_zone = "Central Time (US & Canada)"
+    # 日付は日本時間で扱う（Date.current など）。未設定だと UTC になり、日本時間の 0〜9 時に「今日」が前の日になる
+    # （一覧で在庫数を 0 にしたときの sold_date が前日になっていた。2026-12-25）。DB に入る時刻は UTC のまま
+    config.time_zone = "Tokyo"
     # config.eager_load_paths << Rails.root.join("extras")
 
     # Only loads a smaller set of middleware suitable for API only apps.
